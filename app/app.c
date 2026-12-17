@@ -663,16 +663,16 @@ static void bars4(const char *const n[], const uint8_t *v)
     }
 }
 
-/* MemCard's: three steps, green, yellow, red; cyan on USB power; empty: not read */
+/* MemCard's shape, in the layers' colours: full the bass's, two steps the hats', one the kick's; ink on USB power;
+ * empty: not read */
 static void battery(int lv)
 {
-    static const uint8_t col[4][3] = {{255, 70, 70}, {255, 210, 40}, {70, 235, 110}, {80, 210, 255}};
     int usb = lv == 4, n = usb ? 3 : lv < 0 ? 0 : lv > 3 ? 3 : lv;
-    const uint8_t *c = col[usb ? 3 : n ? n - 1 : 0];
+    uint16_t c = usb ? INK : LCOL[n == 3 ? L_BASS : n == 2 ? L_HATS : L_KICK];
     int x = 204, y = 9;
     box(x, y, 28, 8, SOFT);
     box(x + 1, y + 1, 26, 6, GROUND);
-    if (n) box(x + 2, y + 2, n * 8, 4, RGB(c[0], c[1], c[2]));
+    if (n) box(x + 2, y + 2, n * 8, 4, c);
     for (int h = 1; h < 3; h++) box(x + 1 + h * 8, y + 1, 1, 6, GROUND);
 }
 
