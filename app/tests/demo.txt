@@ -1,11 +1,28 @@
 wait 800
 tap PLAY
-wait 9000
+wait 4000
 shot home.png
 wav groove.wav
-wait 9000
-wavstop
+wait 8000
+turn K1 -17
+wait 4000
+turn K1 -16
+wait 4000
+turn K1 33
+turn K1 17
+wait 4000
+turn K2 40
+turn K3 25
+turn K4 30
+wait 4000
+shot shaped.png
 turn SELECT 1
+turn ALGO 15
+wait 4000
+shot sel.png
+wavstop
+tap HOME
+turn PRESET 1
 wait 600
 shot layer.png
 tap SEQ
@@ -14,9 +31,5 @@ shot seq.png
 tap FX
 wait 300
 tapkey w10
-tapkey b0
 wait 600
 shot fx.png
-wav fx.wav
-wait 6000
-wavstop

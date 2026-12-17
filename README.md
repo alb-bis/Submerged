@@ -1,8 +1,8 @@
 # Submerged
 
-Version **0.0.1** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
+Version **0.0.2** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
 
-Status: first draft. It runs in the fm1-base simulator; **not yet tried on a real FM-1**.
+Status: early draft. It runs in the fm1-base simulator; **not yet tried on a real FM-1**.
 
 ## Layers
 
@@ -13,11 +13,11 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 | Control | Function |
 | --- | --- |
 | PLAY | Start and stop |
-| HOME | The five layers. K1 DARK, K2 DEPTH, K3 WEAR, K4 BPM, ALGORITHM DRIFT |
-| SELECT | Choose a layer and open its page |
-| Layer page | Keys play. K1-K4 shape the sound. ARP mutes. OCT: octave |
+| HOME | The five layers. K1-K4: SHAPE of CHORDS, BASS, KICK, HATS (sine, triangle, saw, square; hats: soft to metal). SELECT picks DARK, DEPTH, WEAR, BPM or DRIFT, ALGORITHM changes it |
+| PRESETS | Open a layer page and move between layers |
+| Layer page | Keys play. K1-K4 shape the sound, ALGORITHM: SHAPE. ARP mutes. OCT: octave |
 | REC | While playing, records what you play, quantized to sixteenths |
-| SEQ | White keys: 16 steps. PRESETS: bar. OCT: length (1, 2, 4 bars). REC: clear the layer |
+| SEQ | White keys: 16 steps. SELECT: bar. OCT: length (1, 2, 4 bars). REC: clear the layer |
 | FX | 26 effects and CLEAR. Tap latches, hold is momentary. SELECT: CHORDS, BASS, KICK, HATS, ALL. K1-K4: chorus, reverb, delay, drive |
 | SAVE | Keep patterns and sounds over power-off |
 

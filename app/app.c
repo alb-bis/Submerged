@@ -2,20 +2,21 @@
 /* Submerged: controls and screen */
 #include "engine.h"
 
-#define SONG_MAGIC 0x53425231u           /* "SBR1" */
+#define SONG_MAGIC 0x53425232u           /* "SBR2" */
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
 enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX };
 
 static struct {
-    uint8_t page, layer, fx_to, rec, bar, redraw;
+    uint8_t page, layer, fx_to, rec, bar, redraw, sel;
     int8_t oct;
     uint8_t note[2];                     /* the last chord root and bass note played */
     uint32_t keys, btn, fx_lat[NT], fx_held, fx_before, fx_t[NFX], msg_until, rec_t;
     char msg[24];
 } ui;
 
+static const char *const GNAME[5] = {"DARK", "DEPTH", "WEAR", "BPM", "DRIFT"};
 static const char *const LNAME[NL] = {"CHORDS", "BASS", "KICK", "HATS", "HISS"};
 static const char *const PNAME[NL][4] = {{"TONE", "LENGTH", "THICK", "LEVEL"}, {"TONE", "LENGTH", "HARM", "LEVEL"},
     {"PITCH", "LENGTH", "DRIVE", "LEVEL"}, {"TONE", "LENGTH", "SHAKE", "LEVEL"}, {"TONE", "CRACKLE", "SWAY", "LEVEL"}};
@@ -58,6 +59,8 @@ static void song_defaults(void)
     memset(&song, 0, sizeof song);
     song.magic = SONG_MAGIC;
     memcpy(song.p, P, sizeof P);
+    static const uint8_t SH[4] = {66, 0, 0, 20};
+    memcpy(song.shape, SH, sizeof SH);
     for (int l = 0; l < 4; l++) song.bars[l] = 1;
     song.bars[L_CHORDS] = 2; song.bars[L_BASS] = 2;
     song.step[L_CHORDS][6] = 48; song.step[L_CHORDS][22] = 48; song.step[L_CHORDS][27] = 46;
@@ -167,7 +170,7 @@ static void input(void)
         if (playing) playing = 0;
         else { step_count = 0; step_left = 0.0f; playing = 1; }
     }
-    if (down & 1u << B_HOME) page(PG_HOME);
+    if (down & 1u << B_HOME) { page(PG_HOME); ui.sel = 0; }
     if (down & 1u << B_FX) page(ui.page == PG_FX ? PG_HOME : PG_FX);
     if (down & 1u << B_SEQ) {
         if (ui.layer == L_HISS) ui.layer = L_CHORDS;
@@ -212,25 +215,29 @@ static void input(void)
                 if (d[EN_K1 + k] && (ui.fx_to == i || ui.fx_to == FX_ALL))
                     fx_am[i][k] = (uint8_t)clamp((int32_t)fx_am[i][k] + 2 * d[EN_K1 + k], 0, 100);
     } else {
-        if (d[EN_SELECT]) {                  /* SELECT: the layer; from HOME it opens its page */
+        int ds = (d[EN_SELECT] > 0) - (d[EN_SELECT] < 0), dp = (d[EN_PRESET] > 0) - (d[EN_PRESET] < 0);
+        if (dp) {                            /* PRESETS: the layer; from HOME it opens its page */
             int n = ui.page == PG_SEQ ? 4 : NL;
             if (ui.page == PG_HOME) page(PG_LAYER);
-            else ui.layer = (uint8_t)((ui.layer + n + (d[EN_SELECT] > 0 ? 1 : -1)) % n);
+            else ui.layer = (uint8_t)((ui.layer + n + dp) % n);
             ui.bar = 0;
         }
-        if (ui.page == PG_HOME) {
-            turn(&song.dark, d[EN_K1], 2, 0, 100);
-            turn(&song.depth, d[EN_K2], 2, 0, 100);
-            turn(&song.wear, d[EN_K3], 2, 0, 100);
-            turn(&song.bpm, d[EN_K4], 1, 70, 140);
-            turn(&song.drift, d[EN_ALGO], 5, 0, 100);
-            if (d[EN_ALGO]) app_say("DRIFT", "");
+        if (ui.page == PG_HOME) {            /* K1-K4: the shapes. SELECT picks a global, ALGORITHM turns it */
+            for (int k = 0; k < 4; k++)
+                turn(&song.shape[k], d[EN_K1 + k], 2, 0, 100);
+            ui.sel = (uint8_t)((ui.sel + 6 + ds) % 6);
+            if (ui.sel == 1) turn(&song.dark, d[EN_ALGO], 2, 0, 100);
+            if (ui.sel == 2) turn(&song.depth, d[EN_ALGO], 2, 0, 100);
+            if (ui.sel == 3) turn(&song.wear, d[EN_ALGO], 2, 0, 100);
+            if (ui.sel == 4) turn(&song.bpm, d[EN_ALGO], 1, 70, 140);
+            if (ui.sel == 5) turn(&song.drift, d[EN_ALGO], 5, 0, 100);
         } else {
             for (int k = 0; k < 4; k++)
                 turn(&song.p[ui.layer][k], d[EN_K1 + k], 2, 0, 100);
+            if (ui.layer != L_HISS) turn(&song.shape[ui.layer], d[EN_ALGO], 2, 0, 100);
+            if (ui.page == PG_SEQ && ds) ui.bar = (uint8_t)clamp(ui.bar + ds, 0, song.bars[ui.layer] - 1);
         }
         if (ui.page == PG_SEQ) {
-            if (d[EN_PRESET]) ui.bar = (uint8_t)clamp(ui.bar + (d[EN_PRESET] > 0 ? 1 : -1), 0, song.bars[ui.layer] - 1);
             for (int i = 0; i < 16; i++)
                 if (kdown >> WK[i] & 1u) {
                     uint32_t at = 16u * ui.bar + (uint32_t)i;
@@ -282,41 +289,76 @@ static void number(int x, int y, const felucca_font_t *f, int v, uint16_t c)
     txt(x, y, f, t + i, c);
 }
 
-/* a layer's line: its shape moving with its level */
+static uint16_t fade(uint16_t c, float k)      /* towards the ground: DARK and the shadow */
+{
+    int r = c >> 11, g = c >> 5 & 63, b = c & 31, R = GROUND >> 11, G = GROUND >> 5 & 63, B = GROUND & 31;
+    r = R + (int)((float)(r - R) * k); g = G + (int)((float)(g - G) * k); b = B + (int)((float)(b - B) * k);
+    return (uint16_t)(r << 11 | g << 5 | b);
+}
+
+/* one point of a layer's line, -1..1: SHAPE and its knobs, and for the drums the steps as written */
+static float line_at(int l, int k, float u, int x, float t)
+{
+    float y;
+    if (l == L_CHORDS || l == L_BASS) {
+        float f = l == L_CHORDS ? 3.0f + 0.07f * k : 2.0f;
+        float p = FRAC(u * f + (l == L_CHORDS ? t * 0.11f + 0.13f * k : 1.0f - FRAC(t * 0.2f)));
+        y = morph(p, shape(l));
+        if (l == L_BASS) y = (y + fm_sin_turns(FRAC(p * 2.0f)) * knob(l, 2) * 0.5f) / (1.0f + knob(l, 2) * 0.3f);
+        y += fm_sin_turns(FRAC(u * 31.0f + t * 0.4f)) * knob(l, 0) * 0.22f;          /* TONE: rougher */
+        y *= l == L_CHORDS ? 0.75f + 0.25f * fm_sin_turns(FRAC(u * 1.6f + t * 0.23f)) : 0.85f;
+    } else if (l == L_KICK || l == L_HATS) {
+        float at = u * 16.0f;
+        int i = (int)at;
+        if (i > 15) i = 15;
+        int bar = playing ? (int)(now_step / 16u % song.bars[l]) : 0;
+        if (!song.step[l][16 * bar + i]) return 0.0f;
+        float w = (at - (float)i) / (l == L_KICK ? 1.2f + knob(l, 1) * 2.0f - knob(l, 0) : 0.4f + knob(l, 1));
+        if (w >= 1.0f) return 0.0f;
+        if (l == L_KICK)
+            y = fm_clampf(morph(w, shape(l)) * (1.0f + knob(l, 2) * 2.0f), -1.0f, 1.0f);
+        else {
+            float noisy = (float)((uint32_t)(x * 7919 + (int)(t * 12.0f) * 104729) * 2654435761u >> 24) / 128.0f - 1.0f;
+            float metal = (x / 2) & 1 ? 1.0f : -1.0f;
+            y = (noisy + (metal - noisy) * shape(l)) * (1.0f - w);
+        }
+    } else {
+        uint32_t h = (uint32_t)(x * 7919 + (int)(t * 12.0f) * 104729);
+        h ^= h >> 7; h *= 2654435761u;
+        y = ((float)(h >> 24) / 128.0f - 1.0f) * (0.4f + 0.6f * knob(l, 0));
+    }
+    return y;
+}
+
+/* a layer's line: its height is the layer's level; DARK dims it, DEPTH leaves a shadow behind */
 static void wave(int l, int y0, int amp, uint16_t c, float t)
 {
-    float v = fm_clampf(vu[l], 0.0f, 1.0f), a = (float)amp * (0.15f + 0.85f * v);
+    float v = fm_clampf(vu[l], 0.0f, 1.0f), a = (float)amp * (0.7f + 0.3f * v);
+    float dark = (float)song.dark * 0.01f, depth = (float)song.depth * 0.01f;
     int lines = l == L_CHORDS ? 1 + (int)(knob(L_CHORDS, 2) * 2.99f) : 1;
-    for (int k = 0; k < lines; k++) {
-        int px = 8, py = y0;
-        for (int x = 8; x <= 232; x += 4) {
-            float u = (float)(x - 8) / 224.0f, y;
-            if (l == L_CHORDS) y = fm_sin_turns(FRAC(u * (3.0f + 0.07f * k) + t * 0.11f + 0.13f * k)) *
-                                   (0.6f + 0.4f * fm_sin_turns(FRAC(u * 7.0f + t * 0.23f)));
-            else if (l == L_BASS) y = fm_sin_turns(FRAC(u * 2.0f - t * 0.2f));
-            else if (l == L_KICK) { float w = FRAC(u * 4.0f); y = w < 0.25f ? fm_sin_turns(w * 4.0f) : 0.0f; }
-            else {
-                uint32_t h = (uint32_t)(x * 7919 + (int)(t * 12.0f) * 104729);
-                h ^= h >> 7; h *= 2654435761u;
-                y = (float)(h >> 24) / 128.0f - 1.0f;
-                if (l == L_HATS) y = (x / 4) % 7 ? 0.0f : y;
-            }
-            if (song.wear > 40 && ((x * 31 + l * 17) % 97) < (song.wear - 40) / 3) { px = x; py = y0; continue; }
+    for (int k = lines - (depth > 0.15f ? 0 : 1); k >= 0; k--) {
+        int ghost = k == lines, px = 8, py = y0;
+        uint16_t col = fade(c, (1.0f - 0.55f * dark) * (ghost ? 0.15f + 0.3f * depth : 1.0f));
+        float late = ghost ? 0.012f + 0.03f * depth : 0.0f;
+        for (int x = 8; x <= 232; x += 2) {
+            float u = fm_clampf((float)(x - 8) / 224.0f - late, 0.0f, 0.999f);
+            float y = line_at(l, ghost ? 0 : k, u, x, t);
             int ny = y0 + (int)(y * a);
-            cv_line(px, py + band_o, x, ny + band_o, c);
+            int hole = song.wear > 40 && ((x / 2 * 31 + l * 17) % 97) < (song.wear - 40) / 3;
+            if (x > 8 && !hole) cv_line(px, py + band_o, x, ny + band_o, col);
             px = x; py = ny;
         }
     }
 }
 
-static void bars4(const char *const n[4], const uint8_t *v, int bpm)
+static void bars4(const char *const n[], const uint8_t *v)
 {
     for (int k = 0; k < 4; k++) {
         int x = 6 + 59 * k, val = v[k];
         txt(x, 204, &FONT_XS, n[k], INK);
         number(x, 217, &FONT_XS, val, SOFT);
         box(x, 232, 52, 4, DIM);
-        box(x, 232, bpm && k == 3 ? 52 * (val - 70) / 70 : 52 * val / 100, 4, RUST);
+        box(x, 232, 52 * val / 100, 4, RUST);
     }
 }
 
@@ -350,7 +392,7 @@ static void draw_fx(void)
         txt(x + 2, y + 2, &FONT_XS, KEY[i % 12], lit ? C_BLACK : SOFT);
         txt(x + 75 - text_w(&FONT_XS, name), y + 2, &FONT_XS, name, lit ? C_BLACK : i < NFX ? INK : RUST);
     }
-    bars4(AM, (const uint8_t *)fx_am[ui.fx_to < NT ? ui.fx_to : 0], 0);
+    bars4(AM, (const uint8_t *)fx_am[ui.fx_to < NT ? ui.fx_to : 0]);
 }
 
 static void draw_page(void)
@@ -358,25 +400,35 @@ static void draw_page(void)
     float t = (float)plat_ms() * 0.001f;
     if (ui.page == PG_FX) { draw_fx(); return; }
     if (ui.page == PG_HOME) {
-        static const char *const H[4] = {"DARK", "DEPTH", "WEAR", "BPM"};
-        uint8_t v[4] = {song.dark, song.depth, song.wear, song.bpm};
+        uint8_t g[5] = {song.dark, song.depth, song.wear, song.bpm, song.drift};
         header("SUBMERGED");
         for (int l = 0; l < NL; l++) {
-            txt(8, 24 + 36 * l, &FONT_XS, LNAME[l], song.mute >> l & 1u ? DIM : SOFT);
-            wave(l, 48 + 36 * l, 11, song.mute >> l & 1u ? DIM : LCOL[l], t);
+            int mute = song.mute >> l & 1u;
+            txt(8, 22 + 33 * l, &FONT_XS, LNAME[l], mute ? DIM : SOFT);
+            wave(l, 44 + 33 * l, 11, mute ? DIM : LCOL[l], t);
         }
-        bars4(H, v, 1);
+        for (int i = 0; i < 5; i++) {
+            int x = 1 + 48 * i, on = ui.sel == i + 1;
+            if (on) box(x, 188, 46, 14, INK);
+            txt(x + (46 - text_w(&FONT_XS, GNAME[i])) / 2, 188, &FONT_XS, GNAME[i], on ? C_BLACK : SOFT);
+        }
+        if (ui.sel) {                        /* the value of the one selected, by the title's right */
+            txt(150, 22, &FONT_XS, GNAME[ui.sel - 1], INK);
+            number(204, 22, &FONT_XS, g[ui.sel - 1], INK);
+        }
+        bars4(LNAME, song.shape);
     } else if (ui.page == PG_LAYER) {
         header(LNAME[ui.layer]);
         if (song.mute >> ui.layer & 1u) txt(8, 28, &FONT_XS, "MUTED  (ARP)", RUST);
         wave(ui.layer, 114, 70, LCOL[ui.layer], t);
-        txt(8, 190, &FONT_XS, ui.layer == L_HISS ? "SELECT: LAYER" : "KEYS: PLAY   SEQ: STEPS", SOFT);
-        bars4(PNAME[ui.layer], song.p[ui.layer], 0);
+        txt(8, 190, &FONT_XS, ui.layer == L_HISS ? "PRESETS: LAYER" : "KEYS: PLAY   SEQ: STEPS", SOFT);
+        if (ui.layer != L_HISS) { txt(160, 28, &FONT_XS, "SHAPE", SOFT); number(208, 28, &FONT_XS, song.shape[ui.layer], INK); }
+        bars4(PNAME[ui.layer], song.p[ui.layer]);
     } else {
         int b = song.bars[ui.layer];
         header(LNAME[ui.layer]);
         txt(8, 30, &FONT_XS, "WHITE KEYS: STEPS  REC: CLEAR", SOFT);
-        txt(8, 44, &FONT_XS, "OCT: LENGTH  PRESETS: BAR", SOFT);
+        txt(8, 44, &FONT_XS, "OCT: LENGTH  SELECT: BAR", SOFT);
         for (int i = 0; i < b; i++) box(8 + 56 * i, 62, 52, 6, i == ui.bar ? INK : DIM);
         for (int i = 0; i < 16; i++) {
             int x = 8 + 28 * (i % 8), y = 80 + 52 * (i / 8);
@@ -385,7 +437,7 @@ static void draw_page(void)
             box(x + 2, y + 2, 22, 40, song.step[ui.layer][16 * ui.bar + i] ? LCOL[ui.layer] : GROUND);
             if (i % 4 == 0) box(x, y + 46, 26, 2, SOFT);
         }
-        bars4(PNAME[ui.layer], song.p[ui.layer], 0);
+        bars4(PNAME[ui.layer], song.p[ui.layer]);
     }
 }
 

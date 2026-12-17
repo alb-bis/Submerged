@@ -13,6 +13,7 @@ typedef struct {
     uint8_t step[4][NSTEP];              /* chords, bass: MIDI note; kick, hats: 1; 0: empty */
     uint8_t bars[4];                     /* 1, 2 or 4 */
     uint8_t p[NL][4];                    /* each layer's four knobs, 0..100 */
+    uint8_t shape[4];                    /* SHAPE, 0..100: sine, triangle, saw, square; hats: soft to metal */
     uint8_t dark, depth, wear, bpm, drift, mute;
 } song_t;
 static song_t song;
@@ -28,7 +29,17 @@ typedef struct { float ph[12], inc[12], env, dec, lp, lp2, t, f; int on; } voice
 static voice_t vc, vb, vk, vh;
 static uint32_t rnd = 22222u;
 static float noise(void) { rnd = rnd * 1664525u + 1013904223u; return (float)(int32_t)rnd * (1.0f / 2147483648.0f); }
-static float saw(float p) { return 2.0f * p - 1.0f; }
+/* SHAPE: one third each from sine to triangle, to saw, to square (p in 0..1, m in 0..1) */
+static float morph(float p, float m)
+{
+    float tri = p < 0.25f ? 4.0f * p : p < 0.75f ? 2.0f - 4.0f * p : 4.0f * p - 4.0f;
+    float saw = p < 0.5f ? 2.0f * p : 2.0f * p - 2.0f;
+    float x = m * 3.0f;
+    if (x <= 1.0f) { float s = fm_sin_turns(p); return s + (tri - s) * x; }
+    if (x <= 2.0f) return tri + (saw - tri) * (x - 1.0f);
+    return saw + ((p < 0.5f ? 0.7f : -0.7f) - saw) * (x - 2.0f);
+}
+static float shape(int l) { return (float)song.shape[l] * 0.01f; }
 static float midi_hz(int n) { return 440.0f * fm_exp2f((float)(n - 69) / 12.0f); }
 static float knob(int l, int k) { return (float)song.p[l][k] * 0.01f; }
 
@@ -105,7 +116,7 @@ static void engine_frame(float *outl, float *outr)
             for (int k = 0; k < voices; k++) {
                 float *p = &vc.ph[n * 3 + k];
                 *p += vc.inc[n * 3 + k] * wob; if (*p >= 1.0f) *p -= 1.0f;
-                s += saw(*p);
+                s += morph(*p, shape(L_CHORDS));
             }
         s *= 0.11f / (float)(voices + 1);
         float att = fm_clampf(vc.t / (0.012f * SR), 0.0f, 1.0f);
@@ -120,7 +131,7 @@ static void engine_frame(float *outl, float *outr)
     s = 0.0f;
     if (vb.env > 0.0005f) {
         vb.ph[0] += vb.inc[0]; if (vb.ph[0] >= 1.0f) vb.ph[0] -= 1.0f;
-        float a = fm_sin_turns(vb.ph[0]);
+        float a = morph(vb.ph[0], shape(L_BASS)) * (1.0f - 0.3f * shape(L_BASS));
         float h = fm_sin_turns(FRAC(vb.ph[0] * 2.0f)) * knob(L_BASS, 2) * 0.5f;
         float c = 0.02f + knob(L_BASS, 0) * 0.3f;
         vb.lp += c * (fm_tanhf((a + h) * 1.4f) - vb.lp);
@@ -133,7 +144,7 @@ static void engine_frame(float *outl, float *outr)
     if (vk.env > 0.0005f) {
         float f = vk.f * (1.0f + 3.0f * fm_expf(-vk.t / (0.025f * SR)));
         vk.ph[0] += f / SR; if (vk.ph[0] >= 1.0f) vk.ph[0] -= 1.0f;
-        s = fm_tanhf(fm_sin_turns(vk.ph[0]) * vk.env * (1.0f + knob(L_KICK, 2) * 5.0f));
+        s = fm_tanhf(morph(vk.ph[0], shape(L_KICK)) * vk.env * (1.0f + knob(L_KICK, 2) * 5.0f));
         vk.lp += 0.2f * (s - vk.lp);
         s = vk.lp;
         vk.env *= vk.dec; vk.t += 1.0f;
@@ -146,7 +157,14 @@ static void engine_frame(float *outl, float *outr)
         vh.lp += c * (n - vh.lp);                        /* band: under this, over that */
         vh.lp2 += c * 0.35f * (vh.lp - vh.lp2);
         float att = fm_clampf(vh.t / (0.0005f * SR + knob(L_HATS, 2) * 0.03f * SR), 0.0f, 1.0f);   /* SHAKE */
-        s = (vh.lp - vh.lp2) * vh.env * att;
+        /* SHAPE: three squares that don't agree, for a metal edge */
+        float m = 0.0f;
+        static const float MF[3] = {3150.0f / SR, 4420.0f / SR, 5870.0f / SR};
+        for (int k = 0; k < 3; k++) {
+            vh.ph[k] += MF[k]; if (vh.ph[k] >= 1.0f) vh.ph[k] -= 1.0f;
+            m += vh.ph[k] < 0.5f ? 0.16f : -0.16f;
+        }
+        s = ((vh.lp - vh.lp2) * (1.0f - 0.6f * shape(L_HATS)) + m * shape(L_HATS)) * vh.env * att;
         vh.env *= vh.dec; vh.t += 1.0f;
     }
     x[T_HATS] = s;
