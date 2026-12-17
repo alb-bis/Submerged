@@ -83,22 +83,9 @@ static int ci[6];
 static float duck, step_left, hiss_g, water, dry_lp[2], echo_d, drift_ph, wow_ph, master_lp[2], hiss_lp, hiss_lp2, crack;
 static uint32_t step_count;
 
-/* the hats of the clean-drum scenes: from Wirfahrn's drum machine (AMB-1, Leo Kuroshita, GPL-3.0), its 808, 909 and
- * Eleganz sounds, brought to this engine's rate: decays closed and open, metal, low-pass, level */
-static const float HKIT[3][5] = {{0.99202f, 0.99956f, 1.0f, 0.99f, 0.036f}, {0.99401f, 0.99960f, 0.35f, 1.0f, 0.042f},
-                                 {0.99003f, 0.99800f, 0.7f, 0.9775f, 0.085f}};
-#ifndef HAT_KIT
-#define HAT_KIT 1
-#endif
-static float blep(float t, float dt)        /* rounds a square's edge: no false tones at this rate */
-{
-    if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
-    if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
-    return 0.0f;
-}
-
-static uint8_t hat_open;
-static float hat_hz;
+/* the hats of the clean-drum scenes: a sample, played at the output's rate, past everything */
+#include "hat_smp.h"
+static float hs_pos = (float)HAT_N, hs_env, hs_out[2];
 
 static void trigger(int l, int note, int type)
 {
@@ -124,7 +111,11 @@ static void trigger(int l, int note, int type)
         vk.dec = 1.0f - 1.0f / (SR * (0.04f + len * len * 0.7f));
         duck = note == 2 ? 0.3f : 1.0f;
     } else {
-        hat_open = note != 2 && (now_step & 7u) == 2u;       /* every other off beat rings */
+        if (song.flags & SC_WATER) {
+            hs_pos = 0.0f;
+            hs_env = note == 2 ? 0.35f : 1.0f;
+            return;
+        }
         vh.env = (0.6f + 0.4f * fm_fabsf(noise())) * (note == 2 ? 0.4f : 1.0f); vh.t = 0.0f;
         vh.dec = 1.0f - 1.0f / (SR * (0.008f + len * len * 0.25f));
     }
@@ -335,22 +326,32 @@ static void engine_frame(float *outl, float *outr)
             m += vh.ph[k] < 0.5f ? 0.16f : -0.16f;
         }
         s = ((vh.lp - vh.lp2) * (1.0f - 0.6f * shape(L_HATS)) + m * shape(L_HATS)) * vh.env * att;
-        float dec = vh.dec;
-        if (song.flags & SC_WATER) {          /* SHAPE: more or less metal; TONE and LENGTH around the kit's own */
-            const float *K = HKIT[HAT_KIT];
-            for (int k = 0; k < 3; k++)
-                m += 0.16f * (blep(vh.ph[k], MF[k]) - blep(FRAC(vh.ph[k] + 0.5f), MF[k]));
-            float src = n + (m * 2.8f - n) * fm_clampf(K[2] + shape(L_HATS) - 0.2f, 0.0f, 1.0f);
-            vh.lp += fm_clampf(K[3] * (0.45f + knob(L_HATS, 0)), 0.1f, 1.0f) * ((src - hat_hz) - vh.lp);
-            hat_hz = src;
-            s = vh.lp * vh.env * att * K[4] * 7.0f;
-            dec = 1.0f - (1.0f - K[hat_open]) * fm_exp2f((0.35f - knob(L_HATS, 1)) * 3.0f);
+        vh.env *= vh.dec; vh.t += 1.0f;
+    }
+    /* the sample: TONE its pitch, LENGTH shortens it */
+    hs_out[0] = hs_out[1] = 0.0f;
+    if (hs_pos < (float)(HAT_N - 1)) {
+        float step = fm_exp2f(knob(L_HATS, 0) - 0.55f);
+        float dec = 1.0f - fm_maxf(0.35f - knob(L_HATS, 1), 0.0f) * 0.006f;
+        for (int k = 0; k < 2 && hs_pos < (float)(HAT_N - 1); k++) {
+            int at = (int)hs_pos;
+            float fr = hs_pos - (float)at, a = (float)HAT_SMP[at], b = (float)HAT_SMP[at + 1];
+            hs_out[k] = (a + (b - a) * fr) * (1.0f / 32000.0f) * hs_env;
+            hs_env *= dec;
+            hs_pos += step;
         }
-        vh.env *= dec; vh.t += 1.0f;
+    }
+    if (fx_mask[T_HATS]) {                       /* an effect on the hats: through their bus */
+        s += hs_out[1] * 0.3f;
+        hs_out[0] = hs_out[1] = 0.0f;
+    } else {
+        float g = knob(L_HATS, 3) * (1.0f - 0.65f * tide) * 0.27f * intro_gain;
+        hs_out[0] *= g; hs_out[1] *= g;
+        vu[T_HATS] = fm_maxf(fm_fabsf(hs_out[0]) * 4.0f, vu[T_HATS]);
     }
     x[T_HATS] = s;
 
-    float l = 0.0f, r = 0.0f, send_d = 0.0f, send_r = 0.0f, dl = 0.0f, dr = 0.0f, hl = 0.0f, hr = 0.0f;   /* dl, dr: the kick past DARK; hl, hr: the hats */
+    float l = 0.0f, r = 0.0f, send_d = 0.0f, send_r = 0.0f, dl = 0.0f, dr = 0.0f;   /* dl, dr: drums past DARK */
     water += ((song.flags & SC_WATER ? 1.0f : 0.0f) - water) * 0.0002f;
     float pump = 1.0f - 0.65f * duck;
     float room = 1.0f;                                /* the kick steps back while a black key's sound rings */
@@ -367,11 +368,9 @@ static void engine_frame(float *outl, float *outr)
         a *= g; b *= g;
         float past = i >= T_KICK ? water : 0.0f;
         l += a * (1.0f - past); r += b * (1.0f - past);
-        if (i == T_HATS) { hl += a * past; hr += b * past; }
-        else { dl += a * past; dr += b * past; }
-        float dry = i == T_HATS && !fx_mask[i] ? 1.0f - past : 1.0f;   /* clean hats stay out of echo and plate */
-        send_d += 0.5f * (a + b) * fx_dl[i] * dry;
-        send_r += 0.5f * (a + b) * fx_rv[i] * dry;
+        dl += a * past; dr += b * past;
+        send_d += 0.5f * (a + b) * fx_dl[i];
+        send_r += 0.5f * (a + b) * fx_rv[i];
         vu[i] = fm_maxf(fm_fabsf(a) * 1.6f, vu[i] * 0.99975f);
     }
 
@@ -458,13 +457,14 @@ static void engine_frame(float *outl, float *outr)
     dry_lp[1] += c2 * (dr - dry_lp[1]);
     float o[2] = {fm_tanhf((master_lp[0] + dry_lp[0]) * 1.6f), fm_tanhf((master_lp[1] + dry_lp[1]) * 1.6f)};
     if (wear > 0.0f) worn(wear, o);
-    *outl = fm_clampf(o[0] + hl * 1.4f, -1.0f, 1.0f) * intro_gain;     /* over tape and saturation */
-    *outr = fm_clampf(o[1] + hr * 1.4f, -1.0f, 1.0f) * intro_gain;
+    *outl = o[0] * intro_gain;
+    *outr = o[1] * intro_gain;
 }
 
 static void engine_clear(void)
 {
     vc.env = vb.env = vk.env = vh.env = 0.0f;
+    hs_pos = (float)HAT_N;
     gv.on = 0;
     memset(mem_n, 0, sizeof mem_n); memset(old_n, 0, sizeof old_n);
     for (int i = 0; i < SFX_V; i++) sfx[i].on = 0;

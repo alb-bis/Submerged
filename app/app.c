@@ -61,6 +61,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         lr[2 * i + 1] = (int32_t)((prev_r + hold_r) * 0.5f * g);
         lr[2 * i + 2] = (int32_t)(hold_l * g);
         lr[2 * i + 3] = (int32_t)(hold_r * g);
+        for (int k = 0; k < 4; k++)                  /* the sampled hats, at the full rate */
+            lr[2 * i + k] += (int32_t)(hs_out[k / 2] * g);
     }
 }
 
