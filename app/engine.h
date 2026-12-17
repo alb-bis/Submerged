@@ -8,9 +8,15 @@
 enum { L_CHORDS, L_BASS, L_KICK, L_HATS, L_HISS, NL };
 #include "fx.h"
 
+#define NPROG 8
+#define NTYPE 5
+static const uint8_t CHORD[NTYPE][4] = {{0, 3, 7, 10}, {0, 3, 10, 14}, {0, 2, 7, 12}, {0, 5, 7, 10}, {0, 7, 12, 19}};
+
 typedef struct {
     uint32_t magic;
-    uint8_t step[4][NSTEP];              /* chords, bass: MIDI note; kick, hats: 1; 0: empty */
+    uint8_t step[4][NSTEP];              /* the rhythm: 1 or 0 */
+    uint8_t prog[NPROG], ptype[NPROG];   /* the chord steps, two bars each: root (0: as before) and type */
+    uint8_t loop[4][32], ltype[32];      /* what REC played: MIDI note or 1, two bars */
     uint8_t bars[4];                     /* 1, 2 or 4 */
     uint8_t p[NL][4];                    /* each layer's four knobs, 0..100 */
     uint8_t shape[4];                    /* SHAPE, 0..100: sine, triangle, saw, square; hats: soft to metal */
@@ -24,6 +30,8 @@ static volatile uint32_t now_step;
 static volatile uint8_t playing;
 /* what the UI asks: a note to sound now */
 static volatile int16_t hit_req[4] = {-1, -1, -1, -1};
+static volatile uint8_t hit_type;              /* the chord type of a key's hit */
+static volatile int count_in;                  /* sixteenths still to count before REC records */
 
 typedef struct { float ph[12], inc[12], env, dec, lp, lp2, t, f; int on; } voice_t;
 static voice_t vc, vb, vk, vh;
@@ -54,11 +62,22 @@ static int ci[6];
 static float duck, step_left, drift_ph, wow_ph, master_lp[2], hiss_lp, hiss_lp2, crack;
 static uint32_t step_count;
 
-static void trigger(int l, int note)
+/* the chord step sounding at sixteenth s: empty steps go on with the one before */
+static int prog_at(uint32_t s)
+{
+    int i = (int)(s / 32u % NPROG);
+    for (int k = 0; k < NPROG; k++) {
+        int j = (i + NPROG - k) % NPROG;
+        if (song.prog[j]) return j;
+    }
+    return -1;
+}
+
+static void trigger(int l, int note, int type)
 {
     float len = knob(l, 1);
     if (l == L_CHORDS) {
-        static const uint8_t IV[4] = {0, 3, 7, 10};          /* a minor seventh on the note */
+        const uint8_t *IV = CHORD[type];
         static const float DT[3] = {1.0f, 1.0083f, 0.9921f};
         for (int n = 0; n < 4; n++)
             for (int k = 0; k < 3; k++)
@@ -83,10 +102,15 @@ static void trigger(int l, int note)
 static void on_step(uint32_t s)
 {
     now_step = s;
+    if (count_in) count_in--;
+    int p = prog_at(s);
     for (int l = 0; l < 4; l++) {
         uint32_t i = s % (16u * song.bars[l]);
-        if (song.step[l][i] && !(song.mute >> l & 1u))
-            trigger(l, song.step[l][i]);
+        if (song.mute >> l & 1u) continue;
+        if (song.loop[l][s % 32u])                       /* the take goes over the sequence */
+            trigger(l, song.loop[l][s % 32u], song.ltype[s % 32u]);
+        else if (song.step[l][i] && (l >= 2 || p >= 0))
+            trigger(l, l == L_CHORDS ? song.prog[p] : l == L_BASS ? song.prog[p] - 12 : 1, l == L_CHORDS ? song.ptype[p] : 0);
     }
 }
 
@@ -99,7 +123,7 @@ static void engine_frame(float *outl, float *outr)
     float wear = (float)song.wear * 0.01f, dark = (float)song.dark * 0.01f, depth = (float)song.depth * 0.01f;
     float x[NT], s;
     for (int l = 0; l < 4; l++)
-        if (hit_req[l] >= 0) { trigger(l, hit_req[l]); hit_req[l] = -1; }
+        if (hit_req[l] >= 0) { trigger(l, hit_req[l], hit_type); hit_req[l] = -1; }
     if (playing) {
         if (step_left <= 0.0f) { step_left += spb; on_step(step_count++); }
         step_left -= 1.0f;
@@ -124,7 +148,7 @@ static void engine_frame(float *outl, float *outr)
         s *= 0.11f / (float)(voices + 1);
         float att = fm_clampf(vc.t / (0.012f * SR), 0.0f, 1.0f);
         float cut = fm_clampf(0.015f + knob(L_CHORDS, 0) * knob(L_CHORDS, 0) * 0.45f + drift * 0.08f, 0.01f, 0.6f);
-        cut = fm_clampf(cut * vc.f * (0.55f + 0.45f * vc.env), 0.01f, 0.7f);
+        cut = fm_clampf(cut * (0.6f + 0.6f * shape(L_CHORDS)) * vc.f * (0.55f + 0.45f * vc.env), 0.01f, 0.7f);
         vc.lp += cut * (s - vc.lp); vc.lp2 += cut * (vc.lp - vc.lp2);
         s = vc.lp2 * vc.env * att * 7.0f;
         vc.env *= vc.dec; vc.t += 1.0f;
@@ -136,7 +160,7 @@ static void engine_frame(float *outl, float *outr)
         vb.ph[0] += vb.inc[0]; if (vb.ph[0] >= 1.0f) vb.ph[0] -= 1.0f;
         float a = morph(vb.ph[0], shape(L_BASS)) * (1.0f - 0.3f * shape(L_BASS));
         float h = fm_sin_turns(FRAC(vb.ph[0] * 2.0f)) * knob(L_BASS, 2) * 0.5f;
-        float c = 0.02f + knob(L_BASS, 0) * 0.3f;
+        float c = 0.02f + knob(L_BASS, 0) * 0.3f + shape(L_BASS) * shape(L_BASS) * 0.3f;
         vb.lp += c * (fm_tanhf((a + h) * 1.4f) - vb.lp);
         s = vb.lp * vb.env * fm_clampf(vb.t / (0.008f * SR), 0.0f, 1.0f);
         vb.env *= vb.dec; vb.t += 1.0f;
@@ -148,7 +172,7 @@ static void engine_frame(float *outl, float *outr)
         float f = vk.f * (1.0f + 3.0f * fm_expf(-vk.t / (0.025f * SR)));
         vk.ph[0] += f / SR; if (vk.ph[0] >= 1.0f) vk.ph[0] -= 1.0f;
         s = fm_tanhf(morph(vk.ph[0], shape(L_KICK)) * vk.env * (1.0f + knob(L_KICK, 2) * 5.0f));
-        vk.lp += 0.2f * (s - vk.lp);
+        vk.lp += (0.2f + 0.5f * shape(L_KICK)) * (s - vk.lp);
         s = vk.lp;
         vk.env *= vk.dec; vk.t += 1.0f;
     }
