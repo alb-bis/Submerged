@@ -13,7 +13,7 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 | Control | Function |
 | --- | --- |
 | Power on | Seven-second intro; any key skips it. The loop is already playing when it ends |
-| HOME, on HOME | GHOST on and off (off at power-on): the chords of the two bars before come back reversed, an octave down. Play chords and pause: it answers with your rhythm and related notes, closing on the root or fifth (after Wirfahrn) |
+| HOME, on HOME | GHOST on and off (off at power-on): the chords of the two bars before come back reversed, an octave down. Play chords and rest two beats: at the next bar it answers with your rhythm and related notes, with chords of the key that is sounding, closing on the root or fifth (after Wirfahrn). Just switched on, it listens for two bars |
 | PLAY | Start and stop; HISS fades out and in with it |
 | Chord keys | A chord you play (HOME, CHORDS page) moves the sequenced chords and bass to it, until another; C brings them back |
 | PRESETS on HOME | 20 scenes from 112 to 131 BPM: chords, bass, kick and hats, coming in at the next bar line; the tempo then glides to the scene's, 1 BPM a bar. One BPM apart, no wrap at the ends: slow and sparse, then off-beat, clean drums over a drowned mix, stray hits. SEQ edits the one you are in, SAVE keeps the changed ones (8 at most) |

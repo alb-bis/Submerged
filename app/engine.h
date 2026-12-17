@@ -98,7 +98,7 @@ static float hs_pos = (float)HAT_N, hs_env, hs_out[2];
 static void trigger(int l, int note, int type)
 {
     if (l == L_CHORDS) { last_n = (uint8_t)note; last_t = (uint8_t)type; }
-    if (l == L_CHORDS && playing) { mem_n[now_step % 32u] = (uint8_t)note; mem_t[now_step % 32u] = (uint8_t)type; }
+    if (l == L_CHORDS && playing) { mem_n[now_step % 32u] = (uint8_t)(note - follow); mem_t[now_step % 32u] = (uint8_t)type; }
     float len = knob(l, 1);
     if (l == L_CHORDS) len += (1.0f - len) * tide * (float)song.tail * 0.006f;
     if (l == L_CHORDS) {
@@ -152,11 +152,13 @@ static int near_tone(int g, int tones)                     /* the nearest other 
     return g;
 }
 /* the answer: the call's rhythm, related notes (not a copy), starting by where the player stopped, strong beats on
- * chord tones, closing on the root or the fifth. It starts on the next beat */
+ * chord tones, closing on the root or the fifth. It starts on the next bar, in the key that is sounding then, with
+ * that key's own chords (natural minor; never the diminished second), so it cannot clash with the sequence */
 static void answer_make(uint32_t s)
 {
+    static const uint8_t OWN[7] = {0, 1, 1, 0, 0, 1, 4};     /* m7, -, M7, m7, m7, M7, 7 */
     int n = call_c, root = call_root, last = to_deg(call_n[n - 1] - root);
-    uint32_t go = (s + 4u) & ~3u;
+    uint32_t go = (s + 19u) & ~15u;                           /* a bar line, at least a beat away */
     for (int i = 0; i < n; i++) {
         int g = to_deg(call_n[i] - root), a;
         uint32_t off = call_at[i] - call_at[0];
@@ -164,9 +166,13 @@ static void answer_make(uint32_t s)
         else if (i == n - 1) a = near_tone(g, 1 << 0 | 1 << 4);
         else if (off % 8u == 0u) a = near_tone(g, 1 << 0 | 1 << 2 | 1 << 4 | 1 << 6);
         else a = g + (noise() > 0.0f ? 1 : -1);
-        int note = root + of_deg(a);
+        int m = (a + 70) % 7;
+        if (m == 1) { a++; m = 2; }
+        int note = 48 + follow + of_deg(a);
+        while (note - (int)call_n[i] > 6) note -= 12;                        /* by where it was played */
+        while ((int)call_n[i] - note > 6) note += 12;
         ans_n[i] = (uint8_t)(note < 29 ? note + 12 : note > 84 ? note - 12 : note);
-        ans_t[i] = call_t[i];
+        ans_t[i] = OWN[m];
         ans_at[i] = go + off;
     }
     ans_c = (uint8_t)n;
@@ -241,11 +247,12 @@ static void on_step(uint32_t s)
         memset(mem_n, 0, sizeof mem_n);
     }
     int back = 31 - (int)(s % 32u);
+    if (ghost_now) { ghost_now = 0; ans_quiet = s + 32u; }               /* just on: it listens first */
     if (!ghost) call_c = ans_c = 0;
-    if (call_c && s >= call_at[call_c - 1] + 6u) answer_make(s);          /* a breath: the ghost's turn */
+    if (call_c && s >= call_at[call_c - 1] + 8u) answer_make(s);          /* two beats of rest: the ghost's turn */
     for (int i = 0; i < ans_c; i++)
         if (ans_at[i] == s) answer_note(ans_n[i], ans_t[i]);
-    if (ghost && old_n[back] && !call_c && s >= ans_quiet) ghost_start(old_n[back], old_t[back]);
+    if (ghost && old_n[back] && !call_c && s >= ans_quiet) ghost_start(old_n[back] + follow, old_t[back]);
     for (int l = 0; l < 4; l++) {
         uint32_t i = s % (16u * song.bars[l]);
         if (song.mute >> l & 1u) continue;
@@ -432,7 +439,6 @@ static void engine_frame(float *outl, float *outr)
         vu[i] = fm_maxf(fm_fabsf(a) * 1.6f, vu[i] * 0.99975f);
     }
 
-    if (ghost_now) { ghost_now = 0; ghost_start(last_n, last_t); }   /* heard as soon as it is on */
     float spirit = 0.0f;
     if (gv.on) {                                     /* GHOST */
         float u = gv.t / gv.len, g = 0.0f;
