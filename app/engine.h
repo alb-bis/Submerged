@@ -5,6 +5,7 @@
 
 #define SR 22050.0f
 #define NSTEP 64
+#define NLOOP 256                        /* REC's loop: 16 bars at most */
 enum { L_CHORDS, L_BASS, L_KICK, L_HATS, L_HISS, NL };
 #include "fx.h"
 
@@ -16,7 +17,9 @@ typedef struct {
     uint32_t magic;
     uint8_t step[4][NSTEP];              /* the rhythm: 1 or 0 */
     uint8_t prog[NPROG], ptype[NPROG];   /* the chord steps, two bars each: root (0: as before) and type */
-    uint8_t loop[4][32], ltype[32];      /* what REC played: MIDI note or 1, two bars */
+    uint8_t loop[4][NLOOP], ltype[NLOOP];  /* what REC played: MIDI note or 1 */
+    uint8_t loop_bars, loop_org;         /* 2, 4, 8, 16 bars; the take's first sixteenth (mod 256) */
+    uint8_t ttime, murk, tail;           /* TIDE: bars to sink (1 << ttime), and how the bottom sounds */
     uint8_t bars[4];                     /* 1, 2 or 4 */
     uint8_t p[NL][4];                    /* each layer's four knobs, 0..100 */
     uint8_t shape[4];                    /* SHAPE, 0..100: sine, triangle, saw, square; hats: soft to metal */
@@ -30,7 +33,9 @@ static volatile uint32_t now_step;
 static volatile uint8_t playing;
 /* what the UI asks: a note to sound now */
 static volatile int16_t hit_req[4] = {-1, -1, -1, -1};
-static volatile uint8_t ghost, hit_type;
+static volatile uint8_t ghost, hit_type, rec_armed;
+static volatile float tide;               /* 0: the surface, 1: the bottom */
+static volatile int8_t tide_dir;
 static uint8_t mem_n[32], mem_t[32], old_n[32], old_t[32];    /* the chords played: these two bars, the two before */
 static struct { float ph[8], inc[8], t, len, lp; int on; } gv;
 static volatile float intro_gain = 1.0f;              /* the chord type of a key's hit */
@@ -50,9 +55,10 @@ static float morph(float p, float m)
     if (x <= 2.0f) return tri + (saw - tri) * (x - 1.0f);
     return saw + ((p < 0.5f ? 0.7f : -0.7f) - saw) * (x - 2.0f);
 }
-static float shape(int l) { return (float)song.shape[l] * 0.01f; }
+static float shape(int l) { return (float)song.shape[l] * 0.01f * (1.0f - 0.85f * tide); }   /* to the sine, sinking */
 static float midi_hz(int n) { return 440.0f * fm_exp2f((float)(n - 69) / 12.0f); }
 static float knob(int l, int k) { return (float)song.p[l][k] * 0.01f; }
+static uint32_t loop_at(uint32_t s) { return (s + 256u - song.loop_org) % (16u * song.loop_bars); }
 
 #define ECHO_N 16384                     /* 0.74 s: three sixteenths at 70 BPM and more */
 static int16_t echo_b[ECHO_N] PLAT_POOL;
@@ -80,6 +86,7 @@ static void trigger(int l, int note, int type)
 {
     if (l == L_CHORDS && playing) { mem_n[now_step % 32u] = (uint8_t)note; mem_t[now_step % 32u] = (uint8_t)type; }
     float len = knob(l, 1);
+    if (l == L_CHORDS) len += (1.0f - len) * tide * (float)song.tail * 0.006f;
     if (l == L_CHORDS) {
         const uint8_t *IV = CHORD[type];
         static const float DT[3] = {1.0f, 1.0083f, 0.9921f};
@@ -106,7 +113,11 @@ static void trigger(int l, int note, int type)
 static void on_step(uint32_t s)
 {
     now_step = s;
-    if (count_in) count_in--;
+    if (count_in && !--count_in && rec_armed) {
+        int l, i;
+        for (l = 0; l < 4; l++) { for (i = 0; i < NLOOP && !song.loop[l][i]; i++) ; if (i < NLOOP) break; }
+        if (l == 4) song.loop_org = (uint8_t)s;       /* a first take starts where it starts */
+    }
     int p = prog_at(s);
     if (s % 32u == 0) {
         memcpy(old_n, mem_n, sizeof old_n); memcpy(old_t, mem_t, sizeof old_t);
@@ -123,8 +134,9 @@ static void on_step(uint32_t s)
     for (int l = 0; l < 4; l++) {
         uint32_t i = s % (16u * song.bars[l]);
         if (song.mute >> l & 1u) continue;
-        if (song.loop[l][s % 32u])                       /* the take goes over the sequence */
-            trigger(l, song.loop[l][s % 32u], song.ltype[s % 32u]);
+        uint32_t at = loop_at(s);
+        if (song.loop[l][at])                            /* the take goes over the sequence */
+            trigger(l, song.loop[l][at], song.ltype[at]);
         else if (song.step[l][i] && (l >= 2 || p >= 0))
             trigger(l, l == L_CHORDS ? song.prog[p] : l == L_BASS ? song.prog[p] - 12 : 1, l == L_CHORDS ? song.ptype[p] : 0);
     }
@@ -138,6 +150,14 @@ static void engine_frame(float *outl, float *outr)
     float spb = SR * 15.0f / (float)song.bpm;            /* samples a sixteenth */
     float wear = (float)song.wear * 0.01f, dark = (float)song.dark * 0.01f, depth = (float)song.depth * 0.01f;
     float x[NT], s;
+    if (tide_dir) {                                      /* TIDE moving by itself, in bars */
+        float t = tide + (float)tide_dir / ((float)(16 << song.ttime) * spb);
+        if (t >= 1.0f) { t = 1.0f; tide_dir = 0; }
+        if (t <= 0.0f) { t = 0.0f; tide_dir = 0; }
+        tide = t;
+    }
+    float tail = (float)song.tail * 0.01f * tide, murk = (float)song.murk * 0.01f;
+    depth += (1.0f - depth) * tail;
     for (int l = 0; l < 4; l++)
         if (hit_req[l] >= 0) { trigger(l, hit_req[l], hit_type); hit_req[l] = -1; }
     if (playing) {
@@ -218,6 +238,8 @@ static void engine_frame(float *outl, float *outr)
     fx_ramp();
     for (int i = 0; i < NT; i++) {
         float a = x[i], b = x[i], level = knob(i, 3) * (i == T_KICK ? 1.1f : 1.0f);
+        if (i == T_KICK) level *= 1.0f - 0.7f * tide;     /* the drums go far */
+        if (i == T_HATS) level *= 1.0f - 0.65f * tide;
         fx_process(i, &a, &b, t16, spb);
         float g = level * (i == T_KICK ? 1.0f : pump);
         a *= g; b *= g;
@@ -277,7 +299,7 @@ static void engine_frame(float *outl, float *outr)
         rv = y - v * 0.6f;
         if (++ci[4 + k] >= CL[4 + k]) ci[4 + k] = 0;
     }
-    rv *= (0.2f + 0.9f * depth) * pump;
+    rv *= (0.2f + 0.9f * depth + 0.6f * tail) * pump;
 
     /* HISS: always there, with crackle */
     float hs = 0.0f;
@@ -295,7 +317,7 @@ static void engine_frame(float *outl, float *outr)
     float side = wet * 0.55f;
     float ml = l + side + rv + hs + fx, mr = r + side * 0.7f + rv + hs + fx;
     /* DARK: the whole mix under water (two poles) */
-    float c = 0.95f - 0.88f * fm_sqrtf(dark);
+    float c = (0.95f - 0.88f * fm_sqrtf(dark)) * (1.0f - tide * (0.45f + 0.5f * murk));
     master_lp[0] += c * (ml - master_lp[0]);
     master_lp[1] += c * (mr - master_lp[1]);
     *outl = fm_tanhf(master_lp[0] * 1.6f) * intro_gain;

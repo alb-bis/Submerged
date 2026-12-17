@@ -1,6 +1,6 @@
 # Submerged
 
-Version **0.0.6** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
+Version **0.0.7** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
 
 Status: early draft. It runs in the fm1-base simulator; **not yet tried on a real FM-1**.
 
@@ -12,14 +12,15 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 
 | Control | Function |
 | --- | --- |
-| Power on | Seven-second intro; any key skips it |
+| Power on | Seven-second intro; any key skips it. The loop is already playing when it ends |
 | HOME, on HOME | GHOST on and off (off at power-on): the chords of the two bars before come back reversed, an octave down |
 | PLAY | Start and stop |
 | HOME | The five layers. K1-K4: SHAPE of CHORDS, BASS, KICK, HATS (sine, triangle, saw, square; hats: soft to metal). SELECT picks DARK, DEPTH, WEAR, BPM or DRIFT, ALGORITHM changes it |
 | HOME, black keys | Eleven small sounds: drop, sonar, bubbles, swell, chime, creak, buoy, clicks, thud, whale, radio |
 | PRESETS | Open a layer page and move between layers |
 | Layer page | Keys play. K1-K4 shape the sound, ALGORITHM: SHAPE. ARP mutes. OCT: octave |
-| REC | Counts one bar in, then records what you play into a 2-bar loop over the sequence; again stops. SEL + REC undoes the last take, once more empties the loop |
+| REC | As MemCard's: one bar counted in, then what you play goes into a loop over the sequence; again stops. Dashes under the header show the loop. SEL + REC: 2, 4, 8 or 16 bars. SEL + ARP: undo the last take, once more clear the loop |
+| LFO | TIDE. K1: depth by hand, K2: bars to sink or rise, K3: MURK, K4: TAIL. LFO again: sink, or rise |
 | SEQ on CHORDS, BASS | Chord steps: 8 of two bars each, shared by both. Black keys pick the step, white keys (C minor) its chord, SELECT the type (m7, m9, sus2, sus4, 5), REC clears. SEQ again: rhythm |
 | SEQ, rhythm | White keys: 16 steps. SELECT: bar. OCT: length (1, 2, 4 bars). REC: clear the rhythm |
 | FX | 26 effects and CLEAR. Tap latches, hold is momentary. SELECT: CHORDS, BASS, KICK, HATS, ALL. K1-K4: chorus, reverb, delay, drive |

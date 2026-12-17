@@ -9,11 +9,11 @@
 #define RUST RGB(168, 85, 63)
 #define GROUND RGB(10, 13, 15)
 #define DIM2 RGB(70, 78, 82)
-#define SONG_MAGIC 0x53425233u           /* "SBR3" */
+#define SONG_MAGIC 0x53425234u           /* "SBR4" */
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
-enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_CHORD };
+enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_CHORD, PG_TIDE };
 enum { REC_OFF, REC_ARM, REC_ON };
 
 static struct {
@@ -63,7 +63,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 void app_panic(void) { playing = 0; engine_clear(); }
 
 /* ------------------------------------------------------------------- song --- */
-static uint8_t back[4][32], back_t[32];      /* before the last take, for SEL + REC */
+static uint8_t back[4][NLOOP], back_t[NLOOP];      /* before the last take, for SEL + REC */
 static uint8_t took;
 
 static void song_defaults(void)
@@ -82,6 +82,7 @@ static void song_defaults(void)
     song.prog[0] = 48; song.prog[3] = 46; song.prog[4] = 48;
     for (int i = 0; i < 16; i += 4) song.step[L_KICK][i] = 1;
     for (int i = 2; i < 16; i += 4) song.step[L_HATS][i] = 1;
+    song.loop_bars = 2; song.ttime = 2; song.murk = 50; song.tail = 60;
     song.dark = 35; song.depth = 55; song.wear = 20; song.bpm = 108; song.drift = 0;
 }
 
@@ -89,6 +90,7 @@ static int song_ok(void)
 {
     for (int i = 0; i < NPROG; i++)
         if (song.ptype[i] >= NTYPE) return 0;
+    if (song.ttime > 4 || (song.loop_bars != 2 && song.loop_bars != 4 && song.loop_bars != 8 && song.loop_bars != 16)) return 0;
     if (song.magic != SONG_MAGIC || song.bpm < 70 || song.bpm > 140) return 0;
     for (int l = 0; l < 4; l++)
         if (song.bars[l] != 1 && song.bars[l] != 2 && song.bars[l] != 4) return 0;
@@ -125,6 +127,7 @@ static void intro_end(void)
     playing = 0;
     engine_clear();
     song = kept;
+    step_count = 0; step_left = 0.0f; playing = 1;
     intro_gain = 1.0f;
     ui.keys = plat_keys(); ui.btn = plat_buttons();    /* the key that skipped does nothing else */
     for (int e = 0; e < NE; e++) plat_enc(e);
@@ -204,26 +207,44 @@ static void play_key(int k)
     hit_req[l] = (int16_t)note;
     if (ui.rec == REC_ON && playing) {
         float spb = SR * 15.0f / (float)song.bpm;
-        uint32_t at = (step_count - (step_left > spb * 0.5f ? 1u : 0u)) % 32u;
+        uint32_t at = loop_at(step_count - (step_left > spb * 0.5f ? 1u : 0u));
         song.loop[l][at] = (uint8_t)note;
         if (l == L_CHORDS) song.ltype[at] = ui.type;
     }
 }
 
-/* REC: one bar counted in, then a two-bar take; again stops. SEL + REC: the last take undone, once more emptied */
+/* REC, as MemCard's: one bar counted in, then what you play goes into the loop; again stops. SEL + REC: its length.
+ * SEL + ARP: the last take undone, once more the loop emptied */
 static void rec_button(int sel)
 {
     if (sel) {
-        if (took) { memcpy(song.loop, back, sizeof back); memcpy(song.ltype, back_t, sizeof back_t); took = 0; app_say("TAKE", "UNDONE"); }
-        else { memset(song.loop, 0, sizeof song.loop); app_say("LOOP", "EMPTY"); }
-        ui.rec = REC_OFF;
+        if (ui.rec) { app_say("STOP FIRST", ""); return; }
+        song.loop_bars = (uint8_t)(song.loop_bars >= 16 ? 2 : song.loop_bars * 2);
+        static const char *const N[5] = {"", "2 BARS", "4 BARS", "8 BARS", "16 BARS"};
+        app_say("LOOP", N[song.loop_bars == 2 ? 1 : song.loop_bars == 4 ? 2 : song.loop_bars == 8 ? 3 : 4]);
         return;
     }
-    if (ui.rec) { ui.rec = REC_OFF; count_in = 0; app_say("REC", "OFF"); return; }
+    if (ui.rec) { ui.rec = REC_OFF; rec_armed = 0; count_in = 0; app_say("REC", "OFF"); return; }
     memcpy(back, song.loop, sizeof back); memcpy(back_t, song.ltype, sizeof back_t); took = 1;
     ui.rec = REC_ARM;
+    rec_armed = 1;
     if (!playing) { step_count = 0; step_left = 0.0f; count_in = 17; playing = 1; }
     else count_in = 17 + (int)(15u - (step_count + 15u) % 16u);
+}
+
+static void take_undo(void)
+{
+    ui.rec = REC_OFF; rec_armed = 0; count_in = 0;
+    if (took) { memcpy(song.loop, back, sizeof back); memcpy(song.ltype, back_t, sizeof back_t); took = 0; app_say("TAKE", "UNDONE"); }
+    else { memset(song.loop, 0, sizeof song.loop); app_say("LOOP", "CLEARED"); }
+}
+
+static int loop_any(void)
+{
+    for (int l = 0; l < 4; l++)
+        for (int i = 0; i < NLOOP; i++)
+            if (song.loop[l][i]) return 1;
+    return 0;
 }
 
 static void turn(uint8_t *v, int d, int step, int lo, int hi)
@@ -251,6 +272,10 @@ static void input(void)
         page(PG_HOME);
         ui.sel = 0;
     }
+    if (down & 1u << B_LFO) {           /* TIDE: the page; again there: down, or back up */
+        if (ui.page != PG_TIDE) page(PG_TIDE);
+        else tide_dir = (int8_t)(tide_dir > 0 || (!tide_dir && tide > 0.5f) ? -1 : 1);
+    }
     if (down & 1u << B_FX) page(ui.page == PG_FX ? PG_HOME : PG_FX);
     if (down & 1u << B_SEQ) {           /* chords and bass: chord steps, then rhythm, then back */
         if (ui.layer == L_HISS) ui.layer = L_CHORDS;
@@ -273,7 +298,9 @@ static void input(void)
     }
     if (ui.rec == REC_ARM && !count_in) ui.rec = REC_ON;
     if (!playing && ui.rec) { ui.rec = REC_OFF; count_in = 0; }
-    if (down & 1u << B_ARP && ui.page != PG_HOME) {
+    if (down & 1u << B_ARP && btn >> B_SEL & 1u)
+        take_undo();
+    else if (down & 1u << B_ARP && ui.page != PG_HOME && ui.page != PG_TIDE) {
         song.mute ^= (uint8_t)(1u << ui.layer);
         app_say(LNAME[ui.layer], song.mute >> ui.layer & 1u ? "MUTED" : "ON");
     }
@@ -308,7 +335,12 @@ static void input(void)
             else ui.layer = (uint8_t)((ui.layer + n + dp) % n);
             ui.bar = 0;
         }
-        if (ui.page == PG_HOME) {            /* K1-K4: the shapes. SELECT picks a global, ALGORITHM turns it */
+        if (ui.page == PG_TIDE) {
+            if (d[EN_K1]) { tide = fm_clampf(tide + 0.02f * (float)d[EN_K1], 0.0f, 1.0f); tide_dir = 0; }
+            turn(&song.ttime, (d[EN_K2] > 0) - (d[EN_K2] < 0), 1, 0, 4);
+            turn(&song.murk, d[EN_K3], 2, 0, 100);
+            turn(&song.tail, d[EN_K4], 2, 0, 100);
+        } else if (ui.page == PG_HOME) {            /* K1-K4: the shapes. SELECT picks a global, ALGORITHM turns it */
             for (int k = 0; k < 4; k++) {
                 turn(&song.shape[k], d[EN_K1 + k], 2, 0, 100);
                 if (d[EN_K1 + k]) { ui.zoom = (uint8_t)k; ui.zoom_until = plat_ms() + 1500u; }
@@ -379,6 +411,7 @@ static void input(void)
         lit |= 1u << B_SEQ;
         klit = keys | 1u << BK[ui.cursor];
     }
+    if (ui.page == PG_TIDE || tide_dir) lit |= 1u << B_LFO;
     plat_glow(1);
     plat_leds(lit, klit);
 }
@@ -444,12 +477,12 @@ static float line_at(int l, int k, float u, int x, float t)
 /* a layer's line: its height is the layer's level; DARK dims it, DEPTH leaves a shadow behind */
 static void wave(int l, int y0, int amp, uint16_t c, float t)
 {
-    float v = fm_clampf(vu[l], 0.0f, 1.0f), a = (float)amp * (0.7f + 0.3f * v);
+    float v = fm_clampf(vu[l], 0.0f, 1.0f), a = (float)amp * (0.7f + 0.3f * v) * (1.0f - 0.45f * tide);
     float dark = (float)song.dark * 0.01f, depth = (float)song.depth * 0.01f;
     int lines = l == L_CHORDS ? 1 + (int)(knob(L_CHORDS, 2) * 2.99f) : 1;
     for (int k = lines - (depth > 0.15f ? 0 : 1); k >= 0; k--) {
         int ghost = k == lines, px = 8, py = y0;
-        uint16_t col = fade(c, (1.0f - 0.55f * dark) * (ghost ? 0.15f + 0.3f * depth : 1.0f));
+        uint16_t col = fade(c, (1.0f - 0.55f * dark) * (1.0f - 0.5f * tide) * (ghost ? 0.15f + 0.3f * depth : 1.0f));
         float late = ghost ? 0.012f + 0.03f * depth : 0.0f;
         for (int x = 8; x <= 232; x += 2) {
             float u = fm_clampf((float)(x - 8) / 224.0f - late, 0.0f, 0.999f);
@@ -479,6 +512,23 @@ static void header(const char *name)
     if (ui.rec == REC_ON) box(186, 9, 8, 8, RGB(230, 70, 60));
     if (ui.rec == REC_ARM) number(186, 6, &FONT_XS, (count_in + 3) / 4, RGB(230, 70, 60));
     number(204, 6, &FONT_XS, song.bpm, playing ? INK : SOFT);
+}
+
+static void draw_loopbar(void)       /* MemCard's: a dash a bar; the one playing fills, the last one blinks */
+{
+    int n = song.loop_bars, armed = ui.rec == REC_ARM;
+    if (!(ui.rec || loop_any())) return;
+    uint32_t pos = playing ? loop_at(now_step) : 0;
+    int bar = (int)(pos / 16), gap = 2, w = (232 - (n - 1) * gap) / n;
+    float spb = SR * 15.0f / (float)song.bpm;
+    int in = (int)(((float)(pos % 16) + 1.0f - fm_clampf(step_left / spb, 0.0f, 1.0f)) * 16.0f);
+    uint16_t on = ui.rec == REC_ON ? RGB(255, 70, 70) : armed ? RGB(255, 170, 60) : INK;
+    int last = playing && bar == n - 1;
+    for (int b = 0; b < n; b++) {
+        int x = 4 + b * (w + gap), fill = armed || !playing ? 0 : b < bar ? w : b == bar ? w * in / 256 : 0;
+        box(x, 20, w, 3, DIM);
+        if (fill) box(x, 20, fill, 3, last && b == bar && (in >> 6 & 1) ? RGB(255, 255, 255) : on);
+    }
 }
 
 static void draw_fx(void)
@@ -515,6 +565,11 @@ static void draw_page(void)
         uint8_t g[5] = {song.dark, song.depth, song.wear, song.bpm, song.drift};
         header("SUBMERGED");
         txt(108, 6, &FONT_XS, ghost ? "GHOST ON" : "GHOST OFF", ghost ? INK : DIM2);
+        if (tide > 0.005f || tide_dir) {
+            txt(70, 23, &FONT_XS, "TIDE", INK);
+            box(100, 29, 44, 4, DIM);
+            box(100, 29, (int)(44.0f * tide), 4, RGB(79, 138, 139));
+        }
         for (int l = 0; l < NL; l++) {
             int mute = song.mute >> l & 1u;
             txt(8, 22 + 33 * l, &FONT_XS, LNAME[l], mute ? DIM : SOFT);
@@ -550,6 +605,25 @@ static void draw_page(void)
         txt(8, 190, &FONT_XS, ui.layer == L_HISS ? "PRESETS: LAYER" : "KEYS: PLAY   SEQ: STEPS", SOFT);
         if (ui.layer != L_HISS) { txt(160, 28, &FONT_XS, "SHAPE", SOFT); number(208, 28, &FONT_XS, song.shape[ui.layer], INK); }
         bars4(PNAME[ui.layer], song.p[ui.layer]);
+    } else if (ui.page == PG_TIDE) {
+        static const char *const TT[5] = {"1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS"};
+        static const char *const K[4] = {"TIDE", "TIME", "MURK", "TAIL"};
+        uint8_t v[4] = {(uint8_t)(tide * 100.0f + 0.5f), (uint8_t)(song.ttime * 25), song.murk, song.tail};
+        header("TIDE");
+        txt(8, 26, &FONT_XS, tide_dir > 0 ? "SINKING" : tide_dir < 0 ? "RISING" : "LFO: SINK / RISE", SOFT);
+        txt(232 - text_w(&FONT_XS, TT[song.ttime]), 26, &FONT_XS, TT[song.ttime], INK);
+        int water = 182 - (int)(tide * 138.0f);
+        box(0, water, 240, 188 - water, RGB(12, 30, 40));
+        for (int l = 0; l < NL; l++)
+            wave(l, 58 + 27 * l, 10, LCOL[l], t);
+        for (int x = 0, py = water; x <= 240; x += 4) {          /* the surface */
+            int ny = water + (int)(3.0f * fm_sin_turns(FRAC((float)x * 0.012f + t * 0.35f)));
+            if (x) cv_line(x - 4, py + band_o, x, ny + band_o, RGB(120, 190, 190));
+            py = ny;
+        }
+        bars4(K, v);
+        box(65, 217, 52, 14, GROUND);        /* TIME reads in bars */
+        txt(65, 217, &FONT_XS, TT[song.ttime], SOFT);
     } else if (ui.page == PG_CHORD) {
         static const char *const TN[NTYPE] = {"m7", "m9", "sus2", "sus4", "5"};
         static const char *const NN[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
@@ -596,6 +670,7 @@ static void draw(void)
         cv_begin(240, 120, GROUND);
         band_o = -120 * band;
         draw_page();
+        if (ui.page != PG_FX) draw_loopbar();
         cv_blit(0, 120u * (uint32_t)band);
     }
 }
