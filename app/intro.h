@@ -256,36 +256,51 @@ static void title(int y, int dx, int dy, int oy, uint16_t c)
     }
 }
 
-/* The record label behind the title, as on a 90s dub pressing: a halftone disc, a spindle hole and strokes of light
- * running out from it like lamps on water, turning slowly. Only the screen rows [y0, y1) are drawn. */
-static void label(int y0, int y1, int oy, float turn, float a)
+/* The record label over the title, as on a 90s dub pressing: a halftone disc, a spindle hole and strokes of light
+ * turning slowly. Six pressings; one is drawn at each power-on (intro_tone). */
+#define NTONE 6
+static uint8_t intro_tone;
+/* back, paper, dot, stroke, inner stroke, type */
+static const uint8_t PAL[6][6][3] = {
+    {{14, 30, 40}, {156, 178, 180}, {36, 62, 74}, {232, 240, 236}, {70, 100, 110}, {206, 224, 224}},   /* deep teal */
+    {{8, 12, 22}, {112, 132, 156}, {26, 38, 58}, {222, 232, 244}, {52, 68, 92}, {200, 214, 232}},      /* night blue */
+    {{198, 188, 166}, {232, 224, 204}, {74, 66, 56}, {255, 250, 236}, {124, 114, 98}, {30, 26, 22}},   /* old paper */
+    {{0, 0, 0}, {168, 170, 172}, {44, 46, 50}, {240, 240, 236}, {86, 88, 92}, {224, 226, 226}},        /* black, silver */
+    {{40, 46, 34}, {170, 174, 140}, {62, 68, 48}, {238, 238, 214}, {98, 104, 76}, {218, 220, 188}},    /* moss */
+    {{38, 12, 14}, {190, 140, 118}, {78, 30, 28}, {246, 228, 210}, {120, 66, 56}, {236, 208, 190}},    /* oxblood */
+};
+#define P(i, a) tint(PAL[intro_tone][i][0], PAL[intro_tone][i][1], PAL[intro_tone][i][2], a)
+
+static void stroke(int oy, float ph, int in, int out, int wmax, uint16_t col)
 {
-    static const uint8_t B[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-    if (y0 < oy) y0 = oy;
-    if (y1 > oy + 120) y1 = oy + 120;
-    for (int y = y0; y < y1; y++)
-        for (int x = 4; x < 237; x++) {
-            int dx = x - 120, dy = y - 120, q = dx * dx + dy * dy;
-            if (q > 116 * 116 || q < 10 * 10) continue;
-            int lv = q < 46 * 46 ? 11 : q < 72 * 72 ? 8 : q < 96 * 96 ? 5 : 3;    /* light in the middle */
-            int on = B[y & 3][x & 3] < lv;
-            cv_pset(x, y - oy, on ? tint(58, 80, 96, a) : tint(11, 19, 28, a));
-        }
-    for (int i = 0; i < 14; i++) {
-        float ph = turn + (float)i / 14.0f;
-        float c = fm_sin_turns(ph + 0.25f), s = fm_sin_turns(ph);
-        int in = 17 + (i * 29) % 34, out = 112 - (i * 17) % 13;
-        for (int r = in; r < out; r++) {
-            if ((r + i * 11) % 37 < 4) continue;                                   /* broken, as by ripples */
-            float u = (float)(r - in) / (float)(out - in);
-            int w = u > 0.55f && u < 0.9f ? 3 : u > 0.3f ? 2 : 1;
-            for (int k = 0; k < w; k++) {
-                int x = 120 + (int)(c * (float)r - s * ((float)k - 0.5f * (float)w) + 200.5f) - 200;
-                int y = 120 + (int)(s * (float)r + c * ((float)k - 0.5f * (float)w) + 200.5f) - 200;
-                if (y >= y0 && y < y1 && ((x + y) & 1 || u > 0.3f)) cv_pset(x, y - oy, tint(128, 156, 174, a));
-            }
+    float c = fm_sin_turns(ph + 0.25f), s = fm_sin_turns(ph);
+    for (int r = in; r < out; r++) {
+        float u = (float)(r - in) / (float)(out - in);
+        int w = 1 + (int)((float)(wmax - 1) * (u < 0.75f ? u / 0.75f : (1 - u) * 4));
+        for (int k = 0; k < w; k++) {
+            float o = (float)k - 0.5f * (float)w;
+            if (u > 0.35f && u < 0.85f && w > 2 && k == w / 2) continue;     /* the slit, as on the old sleeves */
+            int x = 120 + (int)(c * (float)r - s * o + 200.5f) - 200, y = 90 + (int)(s * (float)r + c * o + 200.5f) - 200;
+            if (x >= 0 && x < 240 && y >= oy && y < oy + 120) cv_pset(x, y - oy, col);
         }
     }
+}
+
+static void label(int oy, float turn, float a)
+{
+    static const uint8_t B[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+    for (int y = oy; y < oy + 120; y++)
+        for (int x = 0; x < 240; x++) {
+            int dx = x - 120, dy = y - 90, q = dx * dx + dy * dy;
+            uint16_t c = P(0, a);
+            if (q <= 84 * 84) {
+                int lv = q < 34 * 34 ? 2 : q < 56 * 56 ? 4 : q < 70 * 70 ? 7 : 11;
+                c = q < 7 * 7 ? tint(4, 6, 10, a) : B[y & 3][x & 3] < lv ? P(2, a) : P(1, a);
+            }
+            cv_pset(x, y - oy, c);
+        }
+    for (int i = 0; i < 12; i++) stroke(oy, turn + (float)i / 12.0f, 46 + (i * 7) % 12, 82, 5, P(3, a));
+    for (int i = 0; i < 14; i++) stroke(oy, -0.7f * turn + (float)i / 14.0f, 11, 34 + (i * 5) % 9, 3, P(4, a));
 }
 
 static void intro_draw(uint32_t ms)
@@ -349,19 +364,16 @@ static void intro_draw(uint32_t ms)
                 }
         int oy = band * 120;
         if (name > 0.02f) {                     /* the title, letters wide apart */
-            float turn = 0.035f * t;
-            label(0, 240, oy, turn, name);
-            for (int k = 0; k < 8; k++)      /* a dark edge, so the letters stand off the disc */
-                title(60, (k < 3 ? -1 : k < 5 ? 0 : 1) * 2, (k == 0 || k == 3 || k == 5 ? -1 : k == 1 || k == 6 ? 0 : 1) * 2,
-                      oy, tint(4, 8, 14, name));
-            title(60, 0, 0, oy, tint(230, 234, 240, name));
-            for (int y = 78; y < 96; y += 3)     /* half under water: the lower part cut into ripples */
-                label(y, y + (y > 85 ? 2 : 1), oy, turn, name);
-            cv_text((240 - text_w(&JOST_XS, "ver. 0.2")) / 2, 144 - oy, &JOST_XS, "ver. 0.2", tint(225, 232, 238, name));
+            label(oy, 0.03f * t, name);
+            title(172, 0, 0, oy, P(5, name));
+            for (int y = 190; y < 206; y += 3)      /* half under water: the lower part cut into ripples */
+                for (int j = y; j < y + (y > 197 ? 2 : 1); j++)
+                    if (j >= oy && j < oy + 120) cv_rect(0, j - oy, 240, 1, P(0, name));
+            cv_text((240 - text_w(&JOST_XS, "ver. 0.2")) / 2, 208 - oy, &JOST_XS, "ver. 0.2", P(5, name));
         }
         if (sign > 0.02f) {
             const char *s = "by alb:bis";
-            cv_text((240 - text_w(&JOST_S, s)) / 2, 164 - oy, &JOST_S, s, tint(230, 234, 240, sign));
+            cv_text((240 - text_w(&JOST_S, s)) / 2, 220 - oy, &JOST_S, s, P(5, sign));
         }
         cv_blit(0, (uint32_t)oy);
     }

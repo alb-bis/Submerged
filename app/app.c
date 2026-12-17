@@ -236,8 +236,21 @@ void app_init(void)
     }
 
 /* ------------------------------------------------------------------ intro --- */
+/* a pressing for this power-on: drawn from a count of the boots (the chip has no random source), never the last one */
+static void intro_pick(void)
+{
+    struct { uint32_t boots; uint8_t tone; } look = {0, 0};
+    if (plat_store_load(OBJ_LOOK, &look, sizeof look) != (int)sizeof look) { look.boots = 0; look.tone = 0; }
+    uint32_t h = (++look.boots) * 2654435761u + plat_ms();
+    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+    look.tone = (uint8_t)((look.tone + 1u + h % (NTONE - 1u)) % NTONE);
+    intro_tone = look.tone;
+    plat_store_save(OBJ_LOOK, &look, sizeof look);
+}
+
 static void intro_start(void)
 {
+    intro_pick();
     kept = song;
     song_defaults();
     memset(song.step, 0, sizeof song.step);
