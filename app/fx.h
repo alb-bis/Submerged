@@ -306,8 +306,46 @@ static void dub_process(float run, float orb, float sw, float spb, float pos, in
     *outl = nf.out[0]; *outr = nf.out[1];
 }
 
+/* BASS ECHO (SEL again on BASS): a dub echo of its own, four values: TIME, FEED, TONE, SEND. It runs at half the
+ * rate (the bass is dark anyway), so a small buffer holds more than half a second */
+#define BD_N 6144
+static int16_t bd_b[BD_N] PLAT_POOL;
+static uint8_t bec[4] = {50, 55, 40, 0};
+static int bd_w, bd_t;
+static float bd_acc, bd_lp, bd_hp, bd_d, bd_y0, bd_y1, bd_wob;
+
+static float bdub_process(float in, float spb)
+{
+    bd_acc += in;
+    if (!(bd_t ^= 1)) {
+        float x = bd_acc * 0.5f;
+        bd_acc = 0.0f;
+        static const float ST[4] = {1.0f, 2.0f, 3.0f, 4.0f};          /* sixteenths */
+        float want = fm_clampf(ST[bec[0] * 4 / 101] * spb * 0.5f, 8.0f, (float)(BD_N - 4));
+        if (bd_d == 0.0f) bd_d = want;
+        bd_d += fm_clampf(want - bd_d, -0.02f, 0.02f);
+        bd_wob += 0.17f / (SR * 0.5f); if (bd_wob >= 1.0f) bd_wob -= 1.0f;
+        float dd = fm_clampf(bd_d + 3.0f * fm_sin_turns(bd_wob), 4.0f, (float)(BD_N - 4));
+        int k = (int)dd; float fr = dd - (float)k;
+        int i0 = bd_w - k, i1 = i0 - 1;
+        if (i0 < 0) i0 += BD_N;
+        if (i1 < 0) i1 += BD_N;
+        float back = ((float)bd_b[i0] * (1.0f - fr) + (float)bd_b[i1] * fr) * (1.0f / 16000.0f);
+        float v = (float)bec[2] * 0.01f;
+        bd_lp += (0.04f + 0.5f * v * v) * (back - bd_lp);                  /* every repeat darker */
+        bd_hp += 0.02f * (bd_lp - bd_hp);
+        float fb = 0.1f + 0.78f * (float)bec[1] * 0.01f;
+        bd_b[bd_w] = (int16_t)(fm_tanhf(x * (float)bec[3] * 0.025f + (bd_lp - bd_hp) * fb * 1.1f) * 16000.0f);
+        if (++bd_w >= BD_N) bd_w = 0;
+        bd_y0 = bd_y1; bd_y1 = back;
+    }
+    return bd_t ? 0.5f * (bd_y0 + bd_y1) : bd_y1;
+}
+
 static void dub_clear(void)
 {
+    for (int i = 0; i < BD_N; i++) bd_b[i] = 0;
+    bd_acc = bd_lp = bd_hp = bd_y0 = bd_y1 = 0.0f;
     for (int i = 0; i < DL_N; i++) run_b[i] = orb_l[i] = orb_r[i] = 0;
     for (int i = 0; i < 2 * SW_N; i++) sw_b[i] = 0;
     memset(&nf, 0, sizeof nf);

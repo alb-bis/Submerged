@@ -28,7 +28,7 @@ static struct {
     uint8_t cut_to;                     /* ENV: CHORDS, BASS, KICK, HATS or all */
     uint32_t look_until;                /* SEQ: a bar picked with SELECT stays until then */
     uint32_t cpu_peak, cpu_next, peak_at;
-    uint8_t sel_tap;
+    uint8_t sel_tap, sub;               /* sub: BASS's page, 1: its echo */
     int8_t oct, held;                   /* held: SEQ's step under a finger, -1: none */
     uint8_t held_old, note[2];         /* did it have a note, was it turned; the last chord and bass note */
     uint32_t keys, btn, fx_lat[NT], fx_held, fx_before, fx_t[NFX], msg_until, rec_t;
@@ -438,10 +438,14 @@ static void input(void)
         ui.sel = 0;
     }
     /* SEL tapped alone on HOME: the layer pages */
-    if (down & 1u << B_SEL) ui.sel_tap = ui.page == PG_HOME;
+    if (down & 1u << B_SEL) ui.sel_tap = ui.page == PG_HOME ? 1 : ui.page == PG_LAYER ? 2 : 0;
     if ((down & ~(1u << B_SEL)) || kdown) ui.sel_tap = 0;
     for (int e = 0; e < NE; e++) if (d[e]) ui.sel_tap = 0;
-    if (ui.sel_tap && !(btn >> B_SEL & 1u)) { ui.sel_tap = 0; page(PG_LAYER); ui.bar = 0; ui.held = -1; }
+    if (ui.sel_tap && !(btn >> B_SEL & 1u)) {
+        if (ui.sel_tap == 1) { page(PG_LAYER); ui.bar = 0; ui.held = -1; ui.sub = 0; }
+        else if (ui.layer == L_BASS) ui.sub ^= 1u;                 /* SEL again, on BASS: sound / echo */
+        ui.sel_tap = 0;
+    }
     if (down & 1u << B_GLO) {           /* the guide, page by page; the last one is the CPU; then out */
         if (ui.page != PG_GLO) { ui.help = 0; page(PG_GLO); }
         else if (ui.help < NHELP) ui.help++;
@@ -550,8 +554,9 @@ static void input(void)
             if (ui.sel == 6) turn(&song.p[L_HISS][3], d[EN_ALGO], 2, 0, 100);
             if (ui.sel == 0) chord_turn(d[EN_ALGO]);        /* nothing selected: the chord */
         } else {
+            if (ui.page == PG_LAYER && ds) { ui.layer = (uint8_t)((ui.layer + NL + ds) % NL); ui.sub = 0; }   /* SELECT: the instrument */
             for (int k = 0; k < 4; k++)
-                turn(&song.p[ui.layer][k], d[EN_K1 + k], 2, 0, 100);
+                turn(ui.page == PG_LAYER && ui.sub && ui.layer == L_BASS ? &bec[k] : &song.p[ui.layer][k], d[EN_K1 + k], 2, 0, 100);
             if (!(ui.page == PG_SEQ && ui.held >= 0)) {
                 if (ui.layer == L_CHORDS) chord_turn(d[EN_ALGO]);
                 else if (ui.layer != L_HISS) turn(&song.shape[ui.layer], d[EN_ALGO], 2, 0, 100);
@@ -833,7 +838,7 @@ static void draw_glo(void)
          {"SELECT", "PICK A VALUE"}, {"ALGO", "SET IT, OR CHORD"}},
         {{"WHITE", "CHORDS"}, {"BLACK", "HOME: SOUNDS"}, {"SEL+OCT+", "SHARP #"}, {"SEL+OCT-", "FLAT b"},
          {"OCT -+", "CHORD OCTAVE"}, {"ARP", "MUTE A LAYER"}},
-        {{"SEL", "LAYER PAGES"}, {"SEQ", "STEPS"}, {"STEP+ALGO", "ITS NOTE"}, {"STEP+SEL", "CHORD TYPE"},
+        {{"SEL", "PAGES; BASS ECHO"}, {"SEQ", "STEPS"}, {"STEP+ALGO", "ITS NOTE"}, {"STEP+SEL", "CHORD TYPE"},
          {"SEQ+OCT", "1, 2, 4 BARS"}, {"SAVE", "KEEP IT ALL"}},
         {{"REC", "RECORD A LOOP"}, {"SEL+REC", "LOOP BARS"}, {"SEL+ARP", "UNDO, CLEAR"}, {"LFO", "TIDE"},
          {"FX", "EFFECTS"}, {"ENV", "ATTACK, CUTS"}},
@@ -948,13 +953,15 @@ static void draw_page(void)
             }
         }
     } else if (ui.page == PG_LAYER) {
-        header(LNAME[ui.layer]);
+        int echo = ui.sub && ui.layer == L_BASS;
+        header(echo ? "BASS ECHO" : LNAME[ui.layer]);
         if (song.mute >> ui.layer & 1u) txt(8, 28, &FONT_XS, "MUTED  (ARP)", RUST);
         wave(ui.layer, 114, 70, LCOL[ui.layer], t);
-        txt(8, 190, &FONT_XS, ui.layer == L_HISS ? "PRESETS: LAYER" : "KEYS: PLAY   SEQ: STEPS", SOFT);
+        txt(8, 190, &FONT_XS, ui.layer == L_HISS ? "SELECT: INSTRUMENT" : ui.layer == L_BASS ? "SEL: SOUND / ECHO   SELECT: NEXT" : "SELECT: INSTRUMENT   SEQ: STEPS", SOFT);
         if (ui.layer == L_CHORDS) { txt(160, 28, &FONT_XS, "CHORD", SOFT); txt(208, 28, &FONT_XS, TN[ui.type], INK); }
         else if (ui.layer != L_HISS) { txt(160, 28, &FONT_XS, ui.layer == L_HATS ? "DIRT" : "SHAPE", SOFT); number(208, 28, &FONT_XS, song.shape[ui.layer], INK); }
-        bars4(PNAME[ui.layer], song.p[ui.layer]);
+        if (echo) { static const char *const EN[4] = {"TIME", "FEED", "TONE", "SEND"}; bars4(EN, bec); }
+        else bars4(PNAME[ui.layer], song.p[ui.layer]);
     } else if (ui.page == PG_TIDE) {
         static const char *const TT[5] = {"1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS"};
         static const char *const K[4] = {"TIDE", "TIME", "MURK", "TAIL"};

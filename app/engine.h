@@ -456,7 +456,7 @@ static void engine_frame(float *outl, float *outr)
     duck *= 1.0f - 9.0f / SR;
     fx_ramp();
     float pos = ((float)(now_step % 32u) + (t16 - (float)(int)t16)) * (1.0f / 32.0f);
-    float snd_run = 0.0f, snd_orb = 0.0f, snd_sw = 0.0f;
+    float snd_run = 0.0f, snd_orb = 0.0f, snd_sw = 0.0f, snd_bass = 0.0f;
     fx_pos2 = pos;
     for (int i = 0; i < NT; i++) {
         float a = x[i], b = x[i], level = knob(i, 3) * (i == T_KICK ? 1.1f : 1.0f);
@@ -471,6 +471,7 @@ static void engine_frame(float *outl, float *outr)
         a *= g; b *= g;
         rise_process(i, &a, &b, pos);
         float m = 0.5f * (a + b);
+        if (i == T_BASS) snd_bass = m;
         snd_run += m * (float)fx_am[i][AM_RUNAWAY] * 0.03f;
         snd_orb += m * (float)fx_am[i][AM_ORBIT] * 0.05f;
         snd_sw += m * (float)fx_am[i][AM_SWELL] * 0.06f;
@@ -588,7 +589,8 @@ static void engine_frame(float *outl, float *outr)
 
     float side = wet * 0.55f, dubl, dubr;
     dub_process(snd_run, snd_orb, snd_sw, spb, pos, (int)(now_step / 8u), &dubl, &dubr);
-    float ml = l + side + rv + hs + fx + spirit + dubl + drl, mr = r + side * 0.7f + rv + hs + fx + spirit + dubr + drr;
+    float bde = bdub_process(snd_bass, spb);
+    float ml = l + side + rv + hs + fx + spirit + dubl + drl + bde, mr = r + side * 0.7f + rv + hs + fx + spirit + dubr + drr + bde;
     /* DARK: the whole mix under water (two poles) */
     float c = (0.95f - 0.88f * fm_sqrtf(fm_maxf(dark, 0.65f * water))) * (1.0f - tide * (0.45f + 0.5f * murk));
     master_lp[0] += c * (ml - master_lp[0]);
