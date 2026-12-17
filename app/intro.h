@@ -257,9 +257,11 @@ static void title(int y, int dx, int dy, int oy, uint16_t c)
 }
 
 /* The record label over the title, as on a 90s dub pressing: a halftone disc, a spindle hole and strokes of light
- * turning slowly. Six pressings; one is drawn at each power-on (intro_tone). */
+ * turning slowly. Six pressings were tried (intro_tone). */
 #define NTONE 6
-static uint8_t intro_tone;
+#ifndef intro_tone
+#define intro_tone 1      /* night blue */
+#endif
 /* back, paper, dot, stroke, inner stroke, type */
 static const uint8_t PAL[6][6][3] = {
     {{14, 30, 40}, {156, 178, 180}, {36, 62, 74}, {232, 240, 236}, {70, 100, 110}, {206, 224, 224}},   /* deep teal */
