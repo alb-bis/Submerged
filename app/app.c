@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Submerged: controls and screen */
 #include "engine.h"
+#include "jost.h"
 #include "intro.h"
 
 #define INK RGB(216, 212, 198)

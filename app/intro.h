@@ -243,27 +243,6 @@ static void glows(void)               /* a halo round each lamp head, hidden by 
     }
 }
 
-static const struct { char ch; unsigned char row[7]; } G[] = {
-    {'S', {15, 16, 16, 14, 1, 1, 30}}, {'U', {17, 17, 17, 17, 17, 17, 14}}, {'B', {30, 17, 17, 30, 17, 17, 30}},
-    {'M', {17, 27, 21, 21, 17, 17, 17}}, {'E', {31, 16, 16, 30, 16, 16, 31}}, {'R', {30, 17, 17, 30, 20, 18, 17}},
-    {'G', {15, 16, 16, 19, 17, 17, 15}}, {'D', {30, 17, 17, 17, 17, 17, 30}},
-    {'b', {16, 16, 30, 17, 17, 17, 30}}, {'y', {0, 0, 17, 17, 15, 1, 14}}, {'a', {0, 0, 14, 1, 15, 17, 15}},
-    {'l', {12, 4, 4, 4, 4, 4, 14}}, {'i', {4, 0, 12, 4, 4, 4, 14}}, {'s', {0, 0, 15, 16, 14, 1, 30}},
-    {':', {0, 4, 4, 0, 4, 4, 0}}};
-
-static void text(int y, const char *s, int k, uint16_t c, int dx, int oy)
-{
-    int n = 0;
-    while (s[n]) n++;
-    int x = 120 - (n * 6 * k - k) / 2 + dx;
-    for (; *s; s++, x += 6 * k)
-        for (unsigned g = 0; g < sizeof G / sizeof G[0]; g++)
-            if (G[g].ch == *s)
-                for (int r = 0; r < 7; r++)
-                    for (int b = 0; b < 5; b++)
-                        if (G[g].row[r] >> (4 - b) & 1)
-                            cv_rect(x + b * k, y + r * k - oy, k > 2 ? k - 1 : k, k > 2 ? k - 1 : k, c);
-}
 static uint16_t tint(int r, int g, int b, float a) { return RGB((int)((float)r * a), (int)((float)g * a), (int)((float)b * a)); }
 
 static void intro_draw(uint32_t ms)
@@ -322,7 +301,7 @@ static void intro_draw(uint32_t ms)
                 for (int x = 0; x < 240; x++) {
                     const uint8_t *p = ipx[y / 2][x / 2];
                     int d = (B[y / 2 & 3][x / 2 & 3] - 8) / 2;
-                    int under = y - (water + (int)(4.0f * fm_sin_turns(FRAC((float)x * 0.011f + t * 0.9f))));
+                    int under = y + band * 120 - (water + (int)(4.0f * fm_sin_turns(FRAC((float)x * 0.011f + t * 0.9f))));
                     if (under >= 0) {                 /* a pale edge, then dark */
                         if (under < 10) cv_pset(x, y, RGB(40 - under * 4, 70 - under * 7, 92 - under * 9));
                         continue;
@@ -332,10 +311,19 @@ static void intro_draw(uint32_t ms)
                     if (r | g | b) cv_pset(x, y, RGB(r, g, b));
                 }
         int oy = band * 120;
-        if (name > 0.02f) {
-            text(38, "SUBMERGED", 4, tint(220, 224, 230, name), 0, oy);
+        if (name > 0.02f) {                     /* the title, letters wide apart */
+            const char *s = "SUBMERGED";
+            int x = 12, sp = (216 - text_w(&JOST_L, s)) / 8;
+            for (; *s; s++) {
+                char ch[2] = {*s, 0};
+                cv_text(x, 34 - oy, &JOST_L, ch, tint(220, 224, 230, name));
+                x += text_w(&JOST_L, ch) + sp;
+            }
         }
-        if (sign > 0.02f) text(74, "by alb:bis", 2, tint(115, 140, 155, sign), 0, oy);
+        if (sign > 0.02f) {
+            const char *s = "by alb:bis";
+            cv_text((240 - text_w(&JOST_S, s)) / 2, 80 - oy, &JOST_S, s, tint(115, 140, 155, sign));
+        }
         cv_blit(0, (uint32_t)oy);
     }
 }

@@ -41,3 +41,5 @@ GitHub Actions builds the firmware on every push. The `.fwsc` package is in the 
 
 GPL-3.0-only. Built on [fm1-base](https://github.com/charlesvestal/fm1-base). The voicing follows
 [DUB-1](https://github.com/sbegueria/fm1-dub) by sbegueria; `app/fx.h` comes from MemCard, whose FX page follows Nightporter's.
+
+Type: Jost, by indestructible type*, SIL OFL 1.1 (app/jost-OFL.txt).
