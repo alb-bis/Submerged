@@ -14,7 +14,8 @@
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
-enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_TIDE };
+enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_TIDE, PG_GLO };
+#define NHELP 4u                             /* pages of the guide, before the CPU's */
 enum { REC_OFF, REC_ARM, REC_ON };
 
 _Static_assert(sizeof(song_t) <= 3840, "the save must fit a flash sector");
@@ -22,6 +23,9 @@ _Static_assert(sizeof(song_t) <= 3840, "the save must fit a flash sector");
 static struct {
     uint8_t page, layer, fx_to, rec, bar, redraw, sel, cursor, type, zoom;
     uint32_t zoom_until;
+    int8_t acc;                         /* SEL + OCT: 1 sharp, -1 flat, 0 natural, for the white keys */
+    uint8_t help;                       /* GLO: the page of the guide */
+    uint32_t cpu_peak, cpu_next, peak_at;
     uint8_t sel_tap;
     int8_t oct, held;                   /* held: SEQ's step under a finger, -1: none */
     uint8_t held_old, note[2];         /* did it have a note, was it turned; the last chord and bass note */
@@ -341,6 +345,9 @@ static void play_key(int k)
     int l = ui.layer, note = 1;
     if (l == L_HISS) return;
     if (l < 2) note = (l == L_CHORDS ? 41 : 29) + k + 12 * ui.oct;      /* F2 and F1 on the first key */
+    static const uint8_t WHITE[16] = PLAT_WHITE_KEYS;
+    for (int i = 0; l < 2 && i < 16; i++)
+        if (WHITE[i] == k) note += ui.acc;
     if (l < 2) ui.note[l] = (uint8_t)note;
     if (l == L_CHORDS) follow = (int8_t)((note - 48 + 126) % 12 - 6);   /* from C, the shortest way */
     hit_type = ui.type;
@@ -417,6 +424,11 @@ static void input(void)
     if ((down & ~(1u << B_SEL)) || kdown) ui.sel_tap = 0;
     for (int e = 0; e < NE; e++) if (d[e]) ui.sel_tap = 0;
     if (ui.sel_tap && !(btn >> B_SEL & 1u)) { ui.sel_tap = 0; page(PG_LAYER); ui.bar = 0; ui.held = -1; }
+    if (down & 1u << B_GLO) {           /* the guide, page by page; the last one is the CPU; then out */
+        if (ui.page != PG_GLO) { ui.help = 0; page(PG_GLO); }
+        else if (ui.help < NHELP) ui.help++;
+        else page(PG_HOME);
+    }
     if (down & 1u << B_LFO) {           /* TIDE: the page; again there: down, or back up */
         if (ui.page != PG_TIDE) page(PG_TIDE);
         else tide_dir = (int8_t)(tide_dir > 0 || (!tide_dir && tide > 0.5f) ? -1 : 1);
@@ -448,7 +460,10 @@ static void input(void)
         app_say(LNAME[ui.layer], song.mute >> ui.layer & 1u ? "MUTED" : "ON");
     }
     int oct = (down >> B_OCTUP & 1u) - (down >> B_OCTDN & 1u);
-    if (oct) {
+    if (oct && (btn >> B_SEL & 1u)) {    /* SEL + OCT: the chords a semitone up or down; again: natural */
+        ui.acc = (int8_t)(oct > 0 ? (ui.acc > 0 ? 0 : 1) : (ui.acc < 0 ? 0 : -1));
+        app_say(ui.acc > 0 ? "SHARP #" : ui.acc < 0 ? "FLAT b" : "NATURAL", "");
+    } else if (oct) {
         if (ui.page == PG_SEQ) {             /* OCT: the rhythm's length */
             int b = song.bars[ui.layer];
             int top = SC_STEPS / 16;                      /* a scene holds 4 bars */
@@ -473,6 +488,7 @@ static void input(void)
                     fx_am[i][k] = (uint8_t)clamp((int32_t)fx_am[i][k] + 2 * d[EN_K1 + k], 0, 100);
     } else {
         int ds = (d[EN_SELECT] > 0) - (d[EN_SELECT] < 0), dp = (d[EN_PRESET] > 0) - (d[EN_PRESET] < 0);
+        if (ui.page == PG_GLO) dp = ds = 0;  /* the guide: the knobs rest */
         if (dp && ui.page == PG_HOME) {      /* PRESETS on HOME: the scene */
             int n = clamp((scene_req >= 0 ? scene_req : song.scene) + (dp > 0 ? 1 : -1), 0, NSCENE - 1);   /* no wrap */
             scene_req = (int8_t)(n == song.scene ? -1 : n);
@@ -484,7 +500,8 @@ static void input(void)
             ui.layer = (uint8_t)((ui.layer + n + dp) % n);
             ui.bar = 0; ui.held = -1;
         }
-        if (ui.page == PG_TIDE) {
+        if (ui.page == PG_GLO) {
+        } else if (ui.page == PG_TIDE) {
             if (d[EN_K1]) { tide = fm_clampf(tide + 0.02f * (float)d[EN_K1], 0.0f, 1.0f); tide_dir = 0; }
             turn(&song.ttime, (d[EN_K2] > 0) - (d[EN_K2] < 0), 1, 0, 4);
             turn(&song.murk, d[EN_K3], 2, 0, 100);
@@ -570,6 +587,7 @@ static void input(void)
         for (int i = 0; i < 16; i++)
             if (song.step[ui.layer][16 * ui.bar + i]) klit |= 1u << WK[i];
     }
+    if (ui.page == PG_GLO) lit |= 1u << B_GLO;
     plat_glow(1);
     plat_leds(lit, klit);
 }
@@ -737,10 +755,49 @@ static void draw_fx(void)
     bars4(AM, (const uint8_t *)fx_am[ui.fx_to < NT ? ui.fx_to : 0]);
 }
 
+/* GLO: a short guide, one page at a time, and last the figures of the machine */
+static void draw_glo(void)
+{
+    static const char *const HELP[NHELP][6][2] = {
+        {{"HOME", "LAYERS; AGAIN: GHOST"}, {"PLAY", "START, STOP"}, {"PRESETS", "SCENE (IN HOME)"}, {"K1-K4", "SHAPE"},
+         {"SELECT", "PICK A VALUE"}, {"ALGO", "SET IT, OR CHORD"}},
+        {{"WHITE", "CHORDS"}, {"BLACK", "HOME: SOUNDS"}, {"SEL+OCT+", "SHARP #"}, {"SEL+OCT-", "FLAT b"},
+         {"OCT -+", "OCTAVE"}, {"ARP", "MUTE A LAYER"}},
+        {{"SEL", "LAYER PAGES"}, {"SEQ", "STEPS"}, {"STEP+ALGO", "ITS NOTE"}, {"STEP+SEL", "CHORD TYPE"},
+         {"SEQ+OCT", "1, 2, 4 BARS"}, {"SAVE", "KEEP IT ALL"}},
+        {{"REC", "RECORD A LOOP"}, {"SEL+REC", "LOOP BARS"}, {"SEL+ARP", "UNDO, CLEAR"}, {"LFO", "TIDE"},
+         {"FX", "EFFECTS"}, {"GLO", "THIS GUIDE"}},
+    };
+    static const char *const TITLE[NHELP + 1] = {"BASICS", "THE KEYS", "PATTERNS", "MORE", "SYSTEM"};
+    static const char *const L[4] = {"CPU NOW %", "CPU PEAK %", "DROPOUTS", "VERSION"};
+    uint32_t pg = ui.help;
+    char n[4] = {(char)('1' + pg), '/', (char)('1' + NHELP), 0};
+    header(TITLE[pg]);
+    txt(232 - text_w(&FONT_XS, n), 24, &FONT_XS, n, SOFT);
+    box(8, 40, 224, 1, DIM);
+    for (int i = 0; i < 6; i++) {
+        int y = 50 + 27 * i;
+        if (pg < NHELP) {
+            box(8, y - 2, 78, 18, DIM);
+            txt(47 - text_w(&FONT_XS, HELP[pg][i][0]) / 2, y, &FONT_XS, HELP[pg][i][0], INK);
+            txt(94, y, &FONT_XS, HELP[pg][i][1], INK);
+        } else if (i < 4) {
+            txt(8, y, &FONT_B, L[i], SOFT);
+            if (i < 3) number(190, y, &FONT_B, (int)(i == 0 ? plat_cpu_pct() : i == 1 ? ui.cpu_peak : plat_xruns()), INK);
+            else txt(190, y, &FONT_B, APP_VERSION, INK);
+        }
+    }
+    box(8, 214, 224, 1, DIM);
+    txt(8, 220, &FONT_XS, "HOME: EXIT", SOFT);
+    const char *nx = pg < NHELP ? "GLO: NEXT" : "GLO: CLOSE";
+    txt(232 - text_w(&FONT_XS, nx), 220, &FONT_XS, nx, INK);
+}
+
 static void draw_page(void)
 {
     float t = (float)plat_ms() * 0.001f;
     if (ui.page == PG_FX) { draw_fx(); return; }
+    if (ui.page == PG_GLO) { draw_glo(); return; }
     if (ui.page == PG_HOME) {
         uint8_t g[6] = {song.dark, song.depth, song.wear, song.bpm, song.drift, song.p[L_HISS][3]};
         header("SUBMERGED");
@@ -755,6 +812,7 @@ static void draw_page(void)
             txt(8, 22 + 33 * l, &FONT_XS, LNAME[l], mute ? DIM : SOFT);
             wave(l, 44 + 33 * l, 11, mute ? DIM : LCOL[l], t);
         }
+        if (ui.acc) txt(174, 6, &FONT_XS, ui.acc > 0 ? "#" : "b", RUST);   /* the white keys are shifted */
         txt(72, 22, &FONT_XS, "SCENE", SOFT);
         number(113, 22, &FONT_XS, song.scene + 1, INK);
         if (scene_req >= 0 && plat_ms() % 300u < 200u) {      /* the one coming in */
@@ -876,7 +934,7 @@ static void draw(void)
         cv_begin(240, 120, GROUND);
         band_o = -120 * band;
         draw_page();
-        if (ui.page != PG_FX) draw_loopbar();
+        if (ui.page != PG_FX && ui.page != PG_GLO) draw_loopbar();
         cv_blit(0, 120u * (uint32_t)band);
     }
 }
@@ -892,6 +950,11 @@ void app_frame(void)
     if (intro) { intro_step(); return; }
     input();
     ann_tick(plat_ms());
+    /* CPU peak: the worst reading of the last two to four seconds */
+    uint32_t cpu = plat_cpu_pct(), now = plat_ms();
+    if (cpu > ui.cpu_next) ui.cpu_next = cpu;
+    if (cpu > ui.cpu_peak) ui.cpu_peak = cpu;
+    if (now - ui.peak_at >= 2000u) { ui.peak_at = now; ui.cpu_peak = ui.cpu_next; ui.cpu_next = 0; }
     if (ui.redraw || plat_ms() - last >= 50u) {
         ui.redraw = 0;
         last = plat_ms();
