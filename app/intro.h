@@ -383,7 +383,7 @@ static void intro_draw(uint32_t ms)
             float fade = rise * words;                /* the credits come in as it does */
             if (fade > 0.02f) {
                 cv_text((240 - text_w(&JOST_S, "by alb:bis")) / 2, 206 - oy, &JOST_S, "by alb:bis", ink(fade));
-                cv_text((240 - text_w(&JOST_XS, "ver. 0.2")) / 2, 225 - oy, &JOST_XS, "ver. 0.2", ink(fade));
+                cv_text((240 - text_w(&JOST_XS, "ver. " APP_VERSION)) / 2, 225 - oy, &JOST_XS, "ver. " APP_VERSION, ink(fade));
             }
         }
         cv_blit(0, (uint32_t)oy);
