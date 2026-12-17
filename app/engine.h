@@ -34,6 +34,7 @@ static volatile uint8_t playing;
 static volatile int16_t hit_req[4] = {-1, -1, -1, -1};
 static volatile uint8_t ghost, ghost_now, hit_type, rec_armed;
 static uint8_t last_n = 48, last_t;
+static volatile int8_t follow;                /* semitones the sequence's bass and chords move: the last chord played */
 static volatile float tide;               /* 0: the surface, 1: the bottom */
 static volatile int8_t tide_dir;
 static uint8_t mem_n[32], mem_t[32], old_n[32], old_t[32];    /* the chords played: these two bars, the two before */
@@ -130,7 +131,7 @@ static void on_step(uint32_t s)
         if (song.loop[l][at])                            /* the take goes over the sequence */
             trigger(l, song.loop[l][at], song.ltype[at]);
         else if (song.step[l][i])
-            trigger(l, song.step[l][i], l == L_CHORDS ? song.stype[i] : 0);
+            trigger(l, song.step[l][i] + (l < 2 ? follow : 0), l == L_CHORDS ? song.stype[i] : 0);
     }
 
 }

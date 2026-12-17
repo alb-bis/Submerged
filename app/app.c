@@ -197,6 +197,7 @@ static void play_key(int k)
     if (l == L_HISS) return;
     if (l < 2) note = (l == L_CHORDS ? 41 : 29) + k + 12 * ui.oct;      /* F2 and F1 on the first key */
     if (l < 2) ui.note[l] = (uint8_t)note;
+    if (l == L_CHORDS) follow = (int8_t)((note - 48 + 126) % 12 - 6);   /* from C, the shortest way */
     hit_type = ui.type;
     hit_req[l] = (int16_t)note;
     if (ui.rec == REC_ON && playing) {
@@ -504,6 +505,10 @@ static void header(const char *name)
     txt(8, 4, &FONT_B, plat_ms() < ui.msg_until ? ui.msg : name, INK);
     if (ui.rec == REC_ON) box(186, 9, 8, 8, RGB(230, 70, 60));
     if (ui.rec == REC_ARM) number(186, 6, &FONT_XS, (count_in + 3) / 4, RGB(230, 70, 60));
+    if (follow) {                        /* how far the sequence has moved */
+        txt(166, 6, &FONT_XS, follow > 0 ? "+" : "-", RUST);
+        number(173, 6, &FONT_XS, follow > 0 ? follow : -follow, RUST);
+    }
     number(204, 6, &FONT_XS, song.bpm, playing ? INK : SOFT);
 }
 
