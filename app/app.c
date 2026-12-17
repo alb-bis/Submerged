@@ -823,7 +823,7 @@ static void draw_page(void)
         char names[6][8];                    /* each box as wide as its words need, the rest shared out */
         int tw[6], used = 0;
         for (int i = 0; i < 6; i++) {
-            strcpy(names[i], GNAME[i]);
+            for (int c = 0; (names[i][c] = GNAME[i][c]); c++) {}     /* (no libc strings on the device) */
             if (i == 3) {                    /* BPM with its value */
                 char *q = names[i] + 3;
                 *q++ = ' ';
