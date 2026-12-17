@@ -578,7 +578,12 @@ static void draw_page(void)
         for (int i = 0; i < 5; i++) {
             int x = 1 + 48 * i, on = ui.sel == i + 1;
             int tx = x + (46 - text_w(&FONT_XS, GNAME[i])) / 2;
-            if (!on) { txt(tx, 188, &FONT_XS, GNAME[i], SOFT); continue; }
+            if (!on) {                      /* the others: a thin line under the name, as long as the value */
+                box(x, 202, 46, 1, DIM);
+                box(x, 202, 46 * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100), 1, SOFT);
+                txt(tx, 188, &FONT_XS, GNAME[i], SOFT);
+                continue;
+            }
             /* the one selected fills from the left as far as its value; a letter turns dark once it is under */
             int fill = 46 * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100);
             box(x, 188, 46, 1, INK); box(x, 201, 46, 1, INK); box(x, 188, 1, 14, INK); box(x + 45, 188, 1, 14, INK);
