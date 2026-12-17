@@ -170,7 +170,7 @@ static void engine_frame(float *outl, float *outr)
 {
     float spb = SR * 15.0f / (float)song.bpm;            /* samples a sixteenth */
     float wear = (float)song.wear * 0.01f, dark = (float)song.dark * 0.01f, depth = (float)song.depth * 0.01f;
-    float x[NT], s;
+    float x[NT], s, air = 0.0f;
     if (tide_dir) {                                      /* TIDE moving by itself, in bars */
         float t = tide + (float)tide_dir / ((float)(16 << song.ttime) * spb);
         if (t >= 1.0f) { t = 1.0f; tide_dir = 0; }
@@ -262,7 +262,8 @@ static void engine_frame(float *outl, float *outr)
     duck *= 1.0f - 9.0f / SR;
     fx_ramp();
     for (int i = 0; i < NT; i++) {
-        float a = x[i], b = x[i], level = knob(i, 3) * (i == T_KICK ? 1.1f : 1.0f);
+        static const float MIX[NT] = {2.3f, 0.36f, 0.48f, 2.2f};       /* the layers' places: the low end leaves room */
+        float a = x[i], b = x[i], level = knob(i, 3) * MIX[i];
         if (i == T_KICK) level *= 1.0f - 0.7f * tide;     /* the drums go far */
         if (i == T_KICK) level *= room;
         if (i == T_HATS) level *= 1.0f - 0.65f * tide;
@@ -270,6 +271,7 @@ static void engine_frame(float *outl, float *outr)
         float g = level * (i == T_KICK ? 1.0f : pump);
         a *= g; b *= g;
         l += a; r += b;
+        if (i == T_CHORDS || i == T_HATS) air += a + b;
         send_d += 0.5f * (a + b) * fx_dl[i];
         send_r += 0.5f * (a + b) * fx_rv[i];
         vu[i] = fm_maxf(fm_fabsf(a) * 1.6f, vu[i] * 0.99975f);
@@ -313,7 +315,7 @@ static void engine_frame(float *outl, float *outr)
     /* the plate, dark and long */
     float in = (send_r * 0.35f + wet * 0.3f) * (freeze ? 0.0f : 1.0f);
     float g = freeze ? 0.998f : abyss ? 0.95f : 0.66f + 0.29f * depth, rv = 0.0f;
-    in += (l + r) * 0.6f * depth * depth * (freeze ? 0.0f : 1.0f);
+    in += air * 0.3f * depth * depth * (freeze ? 0.0f : 1.0f);     /* not the low end: mud */
     for (int k = 0; k < 4; k++) {
         float y = cmb[k][ci[k]];
         cmb_lp[k] = flush(cmb_lp[k] + (freeze ? 0.9f : 0.35f) * (y - cmb_lp[k]));
@@ -349,7 +351,7 @@ static void engine_frame(float *outl, float *outr)
     float c = (0.95f - 0.88f * fm_sqrtf(dark)) * (1.0f - tide * (0.45f + 0.5f * murk));
     master_lp[0] += c * (ml - master_lp[0]);
     master_lp[1] += c * (mr - master_lp[1]);
-    float o[2] = {fm_tanhf(master_lp[0] * 1.6f), fm_tanhf(master_lp[1] * 1.6f)};
+    float o[2] = {fm_tanhf(master_lp[0] * 1.15f), fm_tanhf(master_lp[1] * 1.15f)};
     if (wear > 0.0f) worn(wear, o);
     *outl = o[0] * intro_gain;
     *outr = o[1] * intro_gain;
