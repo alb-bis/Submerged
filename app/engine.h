@@ -88,6 +88,9 @@ static uint32_t step_count;
 #ifndef HAT_DIRTY_SMP
 #define HAT_DIRTY_SMP 0                       /* 1: the sample, dirtied, in the other scenes too */
 #endif
+#ifndef HAT_DIRT
+#define HAT_DIRT 1                            /* 0 almost clean, 1, 2 dirtier */
+#endif
 static float hs_pos = (float)HAT_N, hs_env, hs_out[2];
 
 static void trigger(int l, int note, int type)
@@ -344,9 +347,13 @@ static void engine_frame(float *outl, float *outr)
             hs_pos += step;
         }
     }
-    if (!(song.flags & SC_WATER)) {              /* the other scenes: driven, then with everything else */
-        if (hs_out[0] != 0.0f || hs_out[1] != 0.0f) s += fm_tanhf((hs_out[0] + hs_out[1]) * 1.6f) * 0.24f;
-        hs_out[0] = hs_out[1] = 0.0f;
+    if (!(song.flags & SC_WATER)) {              /* the other scenes: part dry on top, part through DARK and the rest */
+        static const float WET[3] = {0.2f, 0.45f, 0.8f};
+        static const float LV[3] = {0.5f, 0.63f, 1.0f};        /* all three as loud */
+        float w = WET[HAT_DIRT], d = (1.0f - w) * LV[HAT_DIRT] * knob(L_HATS, 3) * (1.0f - 0.65f * tide) * 0.4f * intro_gain;
+        s += (hs_out[0] + hs_out[1]) * w * 0.3f * LV[HAT_DIRT];
+        hs_out[0] *= d; hs_out[1] *= d;
+        vu[T_HATS] = fm_maxf(fm_fabsf(hs_out[0]) * 4.0f, vu[T_HATS]);
     } else if (fx_mask[T_HATS]) {                /* an effect on the clean hats: through their bus */
         s += hs_out[1] * 0.3f;
         hs_out[0] = hs_out[1] = 0.0f;
