@@ -262,8 +262,7 @@ static void intro_draw(uint32_t ms)
     float t = (float)ms * 0.001f;
     float in = t < 4.4f, words = 1 - ease((t - 6.6f) / 0.4f);
     float name = ease((t - 4.4f) / 0.6f) * words, sign = ease((t - 5.3f) / 0.6f) * words;
-    int water = 240 - (int)(256.0f * ease((t - 3.4f) / 1.0f));    /* the sea comes up over the scene */
-    int gain = (int)(in * 256.0f);
+    int gain = in ? (int)(256.0f * (1 - ease((t - 3.4f) / 1.0f))) : 0;    /* the scene goes down to black */
     travel = 5.2f * t + 2.0f;
     cam = (v3){-0.9f + 0.15f * fm_sinf(t * 0.4f), 4.9f, -12.6f + 0.2f * t};
     cf = norm(sub(bend((v3){-0.2f, 2.2f, 12}), cam));
@@ -312,11 +311,6 @@ static void intro_draw(uint32_t ms)
                 for (int x = 0; x < 240; x++) {
                     const uint8_t *p = ipx[y / 2][x / 2];
                     int d = (B[y / 2 & 3][x / 2 & 3] - 8) / 2;
-                    int under = y + band * 120 - (water + (int)(4.0f * fm_sin_turns(FRAC((float)x * 0.011f + t * 0.9f))));
-                    if (under >= 0) {                 /* a pale edge, then dark */
-                        if (under < 10) cv_pset(x, y, RGB(40 - under * 4, 70 - under * 7, 92 - under * 9));
-                        continue;
-                    }
                     int r = clamp((p[0] * gain >> 8) + d, 0, 255) & 0xF8, g = clamp((p[1] * gain >> 8) + d, 0, 255) & 0xF8,
                         b = clamp((p[2] * gain >> 8) + d, 0, 255) & 0xF8;
                     if (r | g | b) cv_pset(x, y, RGB(r, g, b));
@@ -324,7 +318,7 @@ static void intro_draw(uint32_t ms)
         int oy = band * 120;
         if (name > 0.02f) {                     /* the title, letters wide apart */
 #ifndef TITLE_FX
-#define TITLE_FX 0
+#define TITLE_FX 3
 #endif
             static const int8_t RING[8][2] = {{-2, 0}, {2, 0}, {0, -2}, {0, 2}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
             if (TITLE_FX == 1) {                /* shadow: three steps down into the blue */
