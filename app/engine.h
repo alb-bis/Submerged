@@ -9,8 +9,10 @@
 enum { L_CHORDS, L_BASS, L_KICK, L_HATS, L_HISS, NL };
 #include "fx.h"
 
-#define NTYPE 5
-static const uint8_t CHORD[NTYPE][4] = {{0, 3, 7, 10}, {0, 3, 10, 14}, {0, 2, 7, 12}, {0, 5, 7, 10}, {0, 7, 12, 19}};
+#define NTYPE 13
+static const uint8_t CHORD[NTYPE][4] = {   /* MemCard's list */
+    {0, 3, 7, 10}, {0, 4, 7, 11}, {0, 3, 10, 14}, {0, 4, 11, 14}, {0, 4, 7, 10}, {0, 4, 10, 14}, {0, 2, 7, 12},
+    {0, 5, 7, 12}, {0, 4, 7, 14}, {0, 3, 10, 17}, {0, 4, 7, 9}, {0, 3, 7, 12}, {0, 4, 7, 12}};
 
 typedef struct {
     uint32_t magic;
@@ -69,7 +71,7 @@ static const uint16_t CL[6] = {1557, 1867, 2053, 2399, 341, 113};   /* four comb
 static float cmb[4][2400] PLAT_POOL, apb[2][342] PLAT_POOL;
 static float cmb_lp[4];
 static int ci[6];
-static float duck, step_left, drift_ph, wow_ph, master_lp[2], hiss_lp, hiss_lp2, crack;
+static float duck, step_left, hiss_g, drift_ph, wow_ph, master_lp[2], hiss_lp, hiss_lp2, crack;
 static uint32_t step_count;
 
 static void trigger(int l, int note, int type)
@@ -338,7 +340,8 @@ static void engine_frame(float *outl, float *outr)
     }
     rv *= (deep(depth, 0.04f, 0.695f, 1.74f) + 0.4f * tail) * pump;
 
-    /* HISS: always there, with crackle */
+    /* HISS with crackle: comes and goes with PLAY */
+    hiss_g += ((playing ? 1.0f : 0.0f) - hiss_g) * 0.00015f;
     float hs = 0.0f;
     if (!(song.mute >> L_HISS & 1u)) {
         float n = noise(), c = 0.05f + knob(L_HISS, 0) * 0.4f;
@@ -347,7 +350,7 @@ static void engine_frame(float *outl, float *outr)
         if ((rnd >> 7) % 5000u < 1u + (uint32_t)(knob(L_HISS, 1) * 6.0f)) crack = noise() * knob(L_HISS, 1);
         crack *= 0.9f;
         float sway = 1.0f + knob(L_HISS, 2) * 0.6f * fm_sin_turns(wow_ph);
-        hs = ((hiss_lp - hiss_lp2) * 0.08f * sway + crack * 0.12f) * knob(L_HISS, 3) * 1.6f * (pump * 0.6f + 0.4f);
+        hs = ((hiss_lp - hiss_lp2) * 0.08f * sway + crack * 0.12f) * knob(L_HISS, 3) * 1.6f * (pump * 0.6f + 0.4f) * hiss_g;
     }
     vu[L_HISS] = fm_maxf(fm_fabsf(hs) * 8.0f, vu[L_HISS] * 0.99975f);
 

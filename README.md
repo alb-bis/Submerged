@@ -14,12 +14,12 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 | --- | --- |
 | Power on | Seven-second intro; any key skips it. The loop is already playing when it ends |
 | HOME, on HOME | GHOST on and off (off at power-on): the chords of the two bars before come back reversed, an octave down |
-| PLAY | Start and stop. HISS keeps going when stopped |
+| PLAY | Start and stop; HISS fades out and in with it |
 | Chord keys | A chord you play (HOME, CHORDS page) moves the sequenced chords and bass to it, until another; C brings them back |
-| HOME | The five layers. K1-K4: SHAPE of CHORDS, BASS, KICK, HATS (sine, triangle, saw, square; hats: soft to metal). SELECT picks DARK, DEPTH, WEAR, BPM or DRIFT, ALGORITHM changes it: the box fills with the value |
+| HOME | The five layers. K1-K4: SHAPE of CHORDS, BASS, KICK, HATS (sine, triangle, saw, square; hats: soft to metal). SELECT picks DARK, DEPTH, WEAR, BPM, DRIFT or HISS (its level), ALGORITHM changes it: the box fills with the value. Nothing picked: ALGORITHM picks the chord the keys play (m7, M7, m9, M9, 7, 9, sus2, sus4, add9, m11, 6, m, maj) |
 | HOME, black keys | Eleven small sounds: drop, sonar, bubbles, swell, chime, creak, buoy, clicks, thud, whale, radio |
 | PRESETS | Open a layer page and move between layers |
-| Layer page | Keys play. K1-K4 shape the sound, ALGORITHM: SHAPE. ARP mutes. OCT: octave |
+| Layer page | Keys play. K1-K4 shape the sound, ALGORITHM: SHAPE (CHORDS page: the chord type). ARP mutes. OCT: octave |
 | REC | As MemCard's: one bar counted in, then what you play goes into a loop over the sequence; again stops. Dashes under the header show the loop. SEL + REC: 2, 4, 8 or 16 bars. SEL + ARP: undo the last take, once more clear the loop |
 | LFO | TIDE. K1: depth by hand, K2: bars to sink or rise, K3: MURK, K4: TAIL. LFO again: sink, or rise |
 | SEQ | One page, 16 steps a bar, each with its note. White keys set and take steps. A step held: ALGORITHM its note, SELECT its type (chords). SELECT: bar. OCT: length (1, 2, 4, 8 bars). REC: clear |

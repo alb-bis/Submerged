@@ -9,7 +9,7 @@
 #define RUST RGB(168, 85, 63)
 #define GROUND RGB(10, 13, 15)
 #define DIM2 RGB(70, 78, 82)
-#define SONG_MAGIC 0x53425235u           /* "SBR5" */
+#define SONG_MAGIC 0x53425236u           /* "SBR5" */
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
@@ -28,7 +28,7 @@ static struct {
 static uint8_t intro;                 /* 1: playing */
 static uint32_t intro_t0;
 static song_t kept;                  /* the song, while the intro borrows the engine */
-static const char *const GNAME[5] = {"DARK", "DEPTH", "WEAR", "BPM", "DRIFT"};
+static const char *const GNAME[6] = {"DARK", "DEPTH", "WEAR", "BPM", "DRIFT", "HISS"};
 static const char *const LNAME[NL] = {"CHORDS", "BASS", "KICK", "HATS", "HISS"};
 static const char *const PNAME[NL][4] = {{"TONE", "LENGTH", "THICK", "LEVEL"}, {"TONE", "LENGTH", "HARM", "LEVEL"},
     {"PITCH", "LENGTH", "DRIVE", "LEVEL"}, {"TONE", "LENGTH", "SHAKE", "LEVEL"}, {"TONE", "CRACKLE", "SWAY", "LEVEL"}};
@@ -66,6 +66,8 @@ void app_panic(void) { playing = 0; engine_clear(); }
 /* ------------------------------------------------------------------- song --- */
 static uint8_t back[4][NLOOP], back_t[NLOOP];      /* before the last take, for SEL + REC */
 static uint8_t took;
+
+static const char *const TN[NTYPE] = {"m7", "M7", "m9", "M9", "7", "9", "sus2", "sus4", "add9", "m11", "6", "m", "maj"};
 
 static void song_defaults(void)
 {
@@ -188,6 +190,15 @@ static void page(int p)
     ui.page = (uint8_t)p;
     ui.fx_held = 0;
     fx_send();
+}
+
+/* ALGORITHM: the chord the keys play; stopped, you hear it at once */
+static void chord_turn(int32_t d)
+{
+    if (!d) return;
+    ui.type = (uint8_t)((ui.type + NTYPE + (d > 0 ? 1 : -1)) % NTYPE);
+    app_say("CHORD", TN[ui.type]);
+    if (!playing) { hit_type = ui.type; hit_req[L_CHORDS] = ui.note[L_CHORDS]; }
 }
 
 /* a key on a layer's page: it sounds now; while REC records, it goes to the nearest sixteenth of the take */
@@ -335,16 +346,21 @@ static void input(void)
                 turn(&song.shape[k], d[EN_K1 + k], 2, 0, 100);
                 if (d[EN_K1 + k]) { ui.zoom = (uint8_t)k; ui.zoom_until = plat_ms() + 1500u; }
             }
-            ui.sel = (uint8_t)((ui.sel + 6 + ds) % 6);
+            ui.sel = (uint8_t)((ui.sel + 7 + ds) % 7);
             if (ui.sel == 1) turn(&song.dark, d[EN_ALGO], 2, 0, 100);
             if (ui.sel == 2) turn(&song.depth, d[EN_ALGO], 2, 0, 100);
             if (ui.sel == 3) turn(&song.wear, d[EN_ALGO], 2, 0, 100);
             if (ui.sel == 4) turn(&song.bpm, d[EN_ALGO], 1, 70, 140);
             if (ui.sel == 5) turn(&song.drift, d[EN_ALGO], 5, 0, 100);
+            if (ui.sel == 6) turn(&song.p[L_HISS][3], d[EN_ALGO], 2, 0, 100);
+            if (ui.sel == 0) chord_turn(d[EN_ALGO]);        /* nothing selected: the chord */
         } else {
             for (int k = 0; k < 4; k++)
                 turn(&song.p[ui.layer][k], d[EN_K1 + k], 2, 0, 100);
-            if (ui.layer != L_HISS && !(ui.page == PG_SEQ && ui.held >= 0)) turn(&song.shape[ui.layer], d[EN_ALGO], 2, 0, 100);
+            if (!(ui.page == PG_SEQ && ui.held >= 0)) {
+                if (ui.layer == L_CHORDS) chord_turn(d[EN_ALGO]);
+                else if (ui.layer != L_HISS) turn(&song.shape[ui.layer], d[EN_ALGO], 2, 0, 100);
+            }
         }
         if (ui.page == PG_SEQ) {      /* one page: a white key sets or takes a step; held, ALGORITHM its note, SELECT its type */
             int l = ui.layer;
@@ -560,7 +576,7 @@ static void draw_page(void)
     float t = (float)plat_ms() * 0.001f;
     if (ui.page == PG_FX) { draw_fx(); return; }
     if (ui.page == PG_HOME) {
-        uint8_t g[5] = {song.dark, song.depth, song.wear, song.bpm, song.drift};
+        uint8_t g[6] = {song.dark, song.depth, song.wear, song.bpm, song.drift, song.p[L_HISS][3]};
         header("SUBMERGED");
         txt(108, 6, &FONT_XS, ghost ? "GHOST ON" : "GHOST OFF", ghost ? INK : DIM2);
         if (tide > 0.005f || tide_dir) {
@@ -573,18 +589,18 @@ static void draw_page(void)
             txt(8, 22 + 33 * l, &FONT_XS, LNAME[l], mute ? DIM : SOFT);
             wave(l, 44 + 33 * l, 11, mute ? DIM : LCOL[l], t);
         }
-        for (int i = 0; i < 5; i++) {
-            int x = 1 + 48 * i, on = ui.sel == i + 1;
-            int tx = x + (46 - text_w(&FONT_XS, GNAME[i])) / 2;
+        for (int i = 0; i < 6; i++) {
+            int x = 1 + 40 * i, on = ui.sel == i + 1;
+            int tx = x + (38 - text_w(&FONT_XS, GNAME[i])) / 2;
             if (!on) {                      /* the others: a thin line under the name, as long as the value */
-                box(x, 202, 46, 1, DIM);
-                box(x, 202, 46 * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100), 1, SOFT);
+                box(x, 202, 38, 1, DIM);
+                box(x, 202, 38 * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100), 1, SOFT);
                 txt(tx, 188, &FONT_XS, GNAME[i], SOFT);
                 continue;
             }
             /* the one selected fills from the left as far as its value; a letter turns dark once it is under */
-            int fill = 46 * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100);
-            box(x, 188, 46, 1, INK); box(x, 201, 46, 1, INK); box(x, 188, 1, 14, INK); box(x + 45, 188, 1, 14, INK);
+            int fill = 38 * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100);
+            box(x, 188, 38, 1, INK); box(x, 201, 38, 1, INK); box(x, 188, 1, 14, INK); box(x + 37, 188, 1, 14, INK);
             box(x, 188, fill, 14, INK);
             for (const char *p = GNAME[i]; *p; p++) {
                 char ch[2] = {*p, 0};
@@ -596,6 +612,9 @@ static void draw_page(void)
         if (ui.sel) {                        /* the value of the one selected, by the title's right */
             txt(150, 22, &FONT_XS, GNAME[ui.sel - 1], INK);
             number(204, 22, &FONT_XS, g[ui.sel - 1], INK);
+        } else {
+            txt(150, 22, &FONT_XS, "CHORD", SOFT);
+            txt(204, 22, &FONT_XS, TN[ui.type], INK);
         }
         bars4(LNAME, song.shape);
         if (plat_ms() < ui.zoom_until) {     /* a SHAPE just turned: its wave, large */
@@ -616,7 +635,8 @@ static void draw_page(void)
         if (song.mute >> ui.layer & 1u) txt(8, 28, &FONT_XS, "MUTED  (ARP)", RUST);
         wave(ui.layer, 114, 70, LCOL[ui.layer], t);
         txt(8, 190, &FONT_XS, ui.layer == L_HISS ? "PRESETS: LAYER" : "KEYS: PLAY   SEQ: STEPS", SOFT);
-        if (ui.layer != L_HISS) { txt(160, 28, &FONT_XS, "SHAPE", SOFT); number(208, 28, &FONT_XS, song.shape[ui.layer], INK); }
+        if (ui.layer == L_CHORDS) { txt(160, 28, &FONT_XS, "CHORD", SOFT); txt(208, 28, &FONT_XS, TN[ui.type], INK); }
+        else if (ui.layer != L_HISS) { txt(160, 28, &FONT_XS, "SHAPE", SOFT); number(208, 28, &FONT_XS, song.shape[ui.layer], INK); }
         bars4(PNAME[ui.layer], song.p[ui.layer]);
     } else if (ui.page == PG_TIDE) {
         static const char *const TT[5] = {"1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS"};
@@ -638,7 +658,6 @@ static void draw_page(void)
         box(65, 217, 52, 14, GROUND);        /* TIME reads in bars */
         txt(65, 217, &FONT_XS, TT[song.ttime], SOFT);
     } else {
-        static const char *const TN[NTYPE] = {"m7", "m9", "sus2", "sus4", "5"};
         static const char *const NN[12] = {"C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"};
         int l = ui.layer, b = song.bars[l];
         header(LNAME[l]);
