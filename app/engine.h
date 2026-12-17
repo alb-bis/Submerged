@@ -90,6 +90,13 @@ static const float HKIT[3][5] = {{0.99202f, 0.99956f, 1.0f, 0.99f, 0.036f}, {0.9
 #ifndef HAT_KIT
 #define HAT_KIT 1
 #endif
+static float blep(float t, float dt)        /* rounds a square's edge: no false tones at this rate */
+{
+    if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
+    if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
+    return 0.0f;
+}
+
 static uint8_t hat_open;
 static float hat_hz;
 
@@ -331,6 +338,8 @@ static void engine_frame(float *outl, float *outr)
         float dec = vh.dec;
         if (song.flags & SC_WATER) {          /* SHAPE: more or less metal; TONE and LENGTH around the kit's own */
             const float *K = HKIT[HAT_KIT];
+            for (int k = 0; k < 3; k++)
+                m += 0.16f * (blep(vh.ph[k], MF[k]) - blep(FRAC(vh.ph[k] + 0.5f), MF[k]));
             float src = n + (m * 2.8f - n) * fm_clampf(K[2] + shape(L_HATS) - 0.2f, 0.0f, 1.0f);
             vh.lp += fm_clampf(K[3] * (0.45f + knob(L_HATS, 0)), 0.1f, 1.0f) * ((src - hat_hz) - vh.lp);
             hat_hz = src;
@@ -341,7 +350,7 @@ static void engine_frame(float *outl, float *outr)
     }
     x[T_HATS] = s;
 
-    float l = 0.0f, r = 0.0f, send_d = 0.0f, send_r = 0.0f, dl = 0.0f, dr = 0.0f;   /* dl, dr: drums past DARK */
+    float l = 0.0f, r = 0.0f, send_d = 0.0f, send_r = 0.0f, dl = 0.0f, dr = 0.0f, hl = 0.0f, hr = 0.0f;   /* dl, dr: the kick past DARK; hl, hr: the hats */
     water += ((song.flags & SC_WATER ? 1.0f : 0.0f) - water) * 0.0002f;
     float pump = 1.0f - 0.65f * duck;
     float room = 1.0f;                                /* the kick steps back while a black key's sound rings */
@@ -358,9 +367,11 @@ static void engine_frame(float *outl, float *outr)
         a *= g; b *= g;
         float past = i >= T_KICK ? water : 0.0f;
         l += a * (1.0f - past); r += b * (1.0f - past);
-        dl += a * past; dr += b * past;
-        send_d += 0.5f * (a + b) * fx_dl[i];
-        send_r += 0.5f * (a + b) * fx_rv[i];
+        if (i == T_HATS) { hl += a * past; hr += b * past; }
+        else { dl += a * past; dr += b * past; }
+        float dry = i == T_HATS && !fx_mask[i] ? 1.0f - past : 1.0f;   /* clean hats stay out of echo and plate */
+        send_d += 0.5f * (a + b) * fx_dl[i] * dry;
+        send_r += 0.5f * (a + b) * fx_rv[i] * dry;
         vu[i] = fm_maxf(fm_fabsf(a) * 1.6f, vu[i] * 0.99975f);
     }
 
@@ -447,8 +458,8 @@ static void engine_frame(float *outl, float *outr)
     dry_lp[1] += c2 * (dr - dry_lp[1]);
     float o[2] = {fm_tanhf((master_lp[0] + dry_lp[0]) * 1.6f), fm_tanhf((master_lp[1] + dry_lp[1]) * 1.6f)};
     if (wear > 0.0f) worn(wear, o);
-    *outl = o[0] * intro_gain;
-    *outr = o[1] * intro_gain;
+    *outl = fm_clampf(o[0] + hl * 1.4f, -1.0f, 1.0f) * intro_gain;     /* over tape and saturation */
+    *outr = fm_clampf(o[1] + hr * 1.4f, -1.0f, 1.0f) * intro_gain;
 }
 
 static void engine_clear(void)
