@@ -85,7 +85,7 @@ static uint32_t loop_at(uint32_t s) { return (s + 256u - song.loop_org) % (16u *
 #define ECHO_N 16384                     /* 0.74 s: three sixteenths at 70 BPM and more */
 static int16_t echo_b[ECHO_N] PLAT_POOL;
 static int echo_w;
-static float echo_lp, echo_hp;
+static float echo_lp, echo_hp, echo_wob;
 static const uint16_t CL[6] = {1557, 1867, 2053, 2399, 341, 113};   /* four combs, two all-passes */
 static float cmb[4][2400] PLAT_POOL, apb[2][342] PLAT_POOL;
 static float cmb_lp[4];
@@ -531,18 +531,25 @@ static void engine_frame(float *outl, float *outr)
     /* the tape echo: three sixteenths, band-passed round the loop */
     if (echo_d == 0.0f) echo_d = 3.0f * spb;
     echo_d += fm_clampf(3.0f * spb - echo_d, -0.02f, 0.02f);   /* a tempo change bends it, no clicks */
-    int d = (int)echo_d; if (d > ECHO_N - 1) d = ECHO_N - 1;
-    float back = (float)echo_b[(echo_w - d) & (ECHO_N - 1)] * (1.0f / 16000.0f);
+    float dub = 0.0f;                    /* DELAY on any target: the echo becomes a dub echo */
+    for (int i = 0; i < NT; i++) dub = fm_maxf(dub, fxg[i][FX_DELAY]);
+    echo_wob += 0.23f / SR; if (echo_wob >= 1.0f) echo_wob -= 1.0f;
+    float ed = echo_d + dub * 7.0f * fm_sin_turns(echo_wob);          /* the tape wanders a little */
+    if (ed > (float)(ECHO_N - 3)) ed = (float)(ECHO_N - 3);
+    int d = (int)ed; float fr = ed - (float)d;
+    float back = ((float)echo_b[(echo_w - d) & (ECHO_N - 1)] * (1.0f - fr)
+                + (float)echo_b[(echo_w - d - 1) & (ECHO_N - 1)] * fr) * (1.0f / 16000.0f);
     int abyss = 0;
     for (int i = 0; i < NT; i++) {
         abyss |= fx_mask[i] >> FX_ABYSS & 1u;
     }
-    echo_lp += 0.3f * (back - echo_lp);
+    echo_lp += (0.3f - 0.17f * dub) * (back - echo_lp);       /* every repeat darker */
     echo_hp += 0.03f * (echo_lp - echo_hp);
     float fb = deep(depth, 0.2f, 0.6425f, 0.84f);
+    fb += dub * (0.8f - fb > 0.0f ? (0.8f - fb) : 0.0f) * 0.7f;
     echo_b[echo_w] = (int16_t)(fm_tanhf(send_d + (echo_lp - echo_hp) * fb * 1.15f) * 16000.0f);
     echo_w = (echo_w + 1) & (ECHO_N - 1);
-    float wet = back * deep(depth, 0.08f, 0.73f, 1.4f);
+    float wet = back * deep(depth, 0.08f, 0.73f, 1.4f) * (1.0f + 0.7f * dub);
 
     /* the plate, dark and long */
     float in = (send_r * 0.35f + wet * 0.3f);
