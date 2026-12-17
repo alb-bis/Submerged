@@ -245,8 +245,14 @@ static void input(void)
                     else put(ui.layer, at, ui.layer < 2 ? ui.note[ui.layer] : 1);
                 }
         } else {
-            for (int k = 0; k < NKEYS; k++)
-                if (kdown >> k & 1u) play_key(k);
+            static const uint8_t BK[NSFX] = PLAT_BLACK_KEYS;
+            for (int k = 0; k < NKEYS; k++) {
+                if (!(kdown >> k & 1u)) continue;
+                int f = 0;
+                while (f < NSFX && BK[f] != k) f++;
+                if (ui.page == PG_HOME && f < NSFX) sfx_req = (int8_t)f;     /* HOME's black keys: the sounds */
+                else play_key(k);
+            }
         }
     }
     ui.keys = keys;

@@ -90,6 +90,8 @@ static void on_step(uint32_t s)
     }
 }
 
+#include "sfx.h"
+
 /* one stereo sample at 22050 Hz */
 static void engine_frame(float *outl, float *outr)
 {
@@ -185,6 +187,11 @@ static void engine_frame(float *outl, float *outr)
         vu[i] = fm_maxf(fm_fabsf(a) * 1.6f, vu[i] * 0.99975f);
     }
 
+    /* the black keys' sounds, into the echo and the plate */
+    float fx = sfx_render();
+    send_d += fx * 0.8f;
+    send_r += fx * 1.6f;
+
     /* the tape echo: three sixteenths, band-passed round the loop */
     int d = (int)(3.0f * spb); if (d > ECHO_N - 1) d = ECHO_N - 1;
     float back = (float)echo_b[(echo_w - d) & (ECHO_N - 1)] * (1.0f / 16000.0f);
@@ -233,7 +240,7 @@ static void engine_frame(float *outl, float *outr)
     vu[L_HISS] = fm_maxf(fm_fabsf(hs) * 8.0f, vu[L_HISS] * 0.99975f);
 
     float side = wet * 0.55f;
-    float ml = l + side + rv + hs, mr = r + side * 0.7f + rv + hs;
+    float ml = l + side + rv + hs + fx, mr = r + side * 0.7f + rv + hs + fx;
     /* DARK: the whole mix under water (two poles) */
     float c = 0.95f - 0.88f * fm_sqrtf(dark);
     master_lp[0] += c * (ml - master_lp[0]);
@@ -245,6 +252,7 @@ static void engine_frame(float *outl, float *outr)
 static void engine_clear(void)
 {
     vc.env = vb.env = vk.env = vh.env = 0.0f;
+    for (int i = 0; i < SFX_V; i++) sfx[i].on = 0;
     for (int i = 0; i < ECHO_N; i++) echo_b[i] = 0;
     for (int k = 0; k < 4; k++) for (int i = 0; i < CL[k]; i++) cmb[k][i] = 0.0f;
     for (int k = 0; k < 2; k++) for (int i = 0; i < CL[4 + k]; i++) apb[k][i] = 0.0f;
