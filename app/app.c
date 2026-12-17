@@ -812,7 +812,7 @@ static void draw_page(void)
             txt(8, 22 + 33 * l, &FONT_XS, LNAME[l], mute ? DIM : SOFT);
             wave(l, 44 + 33 * l, 11, mute ? DIM : LCOL[l], t);
         }
-        if (ui.acc) txt(174, 6, &FONT_XS, ui.acc > 0 ? "#" : "b", RUST);   /* the white keys are shifted */
+        if (ui.acc) txt(231, 22, &FONT_XS, ui.acc > 0 ? "#" : "b", RUST);   /* the white keys are shifted */
         txt(72, 22, &FONT_XS, "SCENE", SOFT);
         number(113, 22, &FONT_XS, song.scene + 1, INK);
         if (scene_req >= 0 && plat_ms() % 300u < 200u) {      /* the one coming in */
