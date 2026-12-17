@@ -25,6 +25,7 @@ static struct {
     uint32_t zoom_until;
     int8_t acc;                         /* SEL + OCT: 1 sharp, -1 flat, 0 natural, for the white keys */
     uint8_t help;                       /* GLO: the page of the guide */
+    uint32_t look_until;                /* SEQ: a bar picked with SELECT stays until then */
     uint32_t cpu_peak, cpu_next, peak_at;
     uint8_t sel_tap;
     int8_t oct, held;                   /* held: SEQ's step under a finger, -1: none */
@@ -546,6 +547,8 @@ static void input(void)
         }
         if (ui.page == PG_SEQ) {      /* one page: a white key sets or takes a step; held, ALGORITHM its note, SELECT its type */
             int l = ui.layer;
+            /* the page follows the bar being played; a step held, or a bar just picked with SELECT, stays */
+            if (playing && ui.held < 0 && plat_ms() >= ui.look_until) ui.bar = (uint8_t)(now_step / 16u % song.bars[l]);
             for (int i = 0; i < 16; i++) {
                 uint32_t bit = 1u << WK[i];
                 int at = 16 * ui.bar + i;
@@ -577,8 +580,10 @@ static void input(void)
                     ui.held_old = 2;
                     hit_type = song.stype[at]; hit_req[l] = (int16_t)(song.step[l][at] + (l == L_CHORDS ? 12 * ui.oct : 0));
                 }
-            } else if (ds)
+            } else if (ds) {
                 ui.bar = (uint8_t)clamp(ui.bar + ds, 0, song.bars[l] - 1);
+                ui.look_until = plat_ms() + 4000u;
+            }
         } else {
             static const uint8_t BK[NSFX] = PLAT_BLACK_KEYS;
             for (int k = 0; k < NKEYS; k++) {

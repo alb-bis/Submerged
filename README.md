@@ -24,7 +24,7 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 | Layer page | Keys play. K1-K4 shape the sound, ALGORITHM: SHAPE (CHORDS page: the chord type). ARP mutes. OCT: octave |
 | REC | As MemCard's: one bar counted in, then what you play goes into a loop over the sequence; again stops. Dashes under the header show the loop. SEL + REC: 2, 4, 8 or 16 bars. SEL + ARP: undo the last take, once more clear the loop |
 | LFO | TIDE. K1: depth by hand, K2: bars to sink or rise, K3: MURK, K4: TAIL. LFO again: sink, or rise |
-| SEQ | One page, 16 steps a bar, each with its note. White keys set and take steps. A step held: ALGORITHM its note, SELECT its type (chords). SELECT: bar. OCT: length (1, 2, 4 bars). REC: clear |
+| SEQ | The page follows the bar being played (SELECT looks at another for 4 s). One page, 16 steps a bar, each with its note. White keys set and take steps. A step held: ALGORITHM its note, SELECT its type (chords). SELECT: bar. OCT: length (1, 2, 4 bars). REC: clear |
 | FX | 26 effects and CLEAR. Tap latches, hold is momentary. SELECT: CHORDS, BASS, KICK, HATS, ALL. K1-K4, per target: RUNAWAY (an echo that feeds itself, under a ceiling), RISE (a resonant filter opening over two bars), ORBIT (side-to-side echo through a wandering band), SWELL (the half bar before, backwards) |
 | OCT | The chords an octave down or up: what you play and the sequence (in SEQ: the length) |
 | SEL + OCT | The white keys a semitone up (+, sharp) or down (-, flat); again: natural. As on MemCard |
