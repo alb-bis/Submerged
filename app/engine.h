@@ -83,6 +83,16 @@ static int ci[6];
 static float duck, step_left, hiss_g, water, dry_lp[2], echo_d, drift_ph, wow_ph, master_lp[2], hiss_lp, hiss_lp2, crack;
 static uint32_t step_count;
 
+/* the hats of the clean-drum scenes: from Wirfahrn's drum machine (AMB-1, Leo Kuroshita, GPL-3.0), its 808, 909 and
+ * Eleganz sounds, brought to this engine's rate: decays closed and open, metal, low-pass, level */
+static const float HKIT[3][5] = {{0.99202f, 0.99956f, 1.0f, 0.99f, 0.036f}, {0.99401f, 0.99960f, 0.35f, 1.0f, 0.042f},
+                                 {0.99003f, 0.99800f, 0.7f, 0.9775f, 0.085f}};
+#ifndef HAT_KIT
+#define HAT_KIT 1
+#endif
+static uint8_t hat_open;
+static float hat_hz;
+
 static void trigger(int l, int note, int type)
 {
     if (l == L_CHORDS) { last_n = (uint8_t)note; last_t = (uint8_t)type; }
@@ -107,6 +117,7 @@ static void trigger(int l, int note, int type)
         vk.dec = 1.0f - 1.0f / (SR * (0.04f + len * len * 0.7f));
         duck = note == 2 ? 0.3f : 1.0f;
     } else {
+        hat_open = note != 2 && (now_step & 7u) == 2u;       /* every other off beat rings */
         vh.env = (0.6f + 0.4f * fm_fabsf(noise())) * (note == 2 ? 0.4f : 1.0f); vh.t = 0.0f;
         vh.dec = 1.0f - 1.0f / (SR * (0.008f + len * len * 0.25f));
     }
@@ -317,7 +328,16 @@ static void engine_frame(float *outl, float *outr)
             m += vh.ph[k] < 0.5f ? 0.16f : -0.16f;
         }
         s = ((vh.lp - vh.lp2) * (1.0f - 0.6f * shape(L_HATS)) + m * shape(L_HATS)) * vh.env * att;
-        vh.env *= vh.dec; vh.t += 1.0f;
+        float dec = vh.dec;
+        if (song.flags & SC_WATER) {          /* SHAPE: more or less metal; TONE and LENGTH around the kit's own */
+            const float *K = HKIT[HAT_KIT];
+            float src = n + (m * 2.8f - n) * fm_clampf(K[2] + shape(L_HATS) - 0.2f, 0.0f, 1.0f);
+            vh.lp += fm_clampf(K[3] * (0.45f + knob(L_HATS, 0)), 0.1f, 1.0f) * ((src - hat_hz) - vh.lp);
+            hat_hz = src;
+            s = vh.lp * vh.env * att * K[4] * 7.0f;
+            dec = 1.0f - (1.0f - K[hat_open]) * fm_exp2f((0.35f - knob(L_HATS, 1)) * 3.0f);
+        }
+        vh.env *= dec; vh.t += 1.0f;
     }
     x[T_HATS] = s;
 
