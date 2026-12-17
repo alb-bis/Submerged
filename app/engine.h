@@ -165,6 +165,12 @@ static void worn(float wear, float *x)            /* x: left, right */
     wow_w = (wow_w + 1) & (WOW_N - 1);
 }
 
+/* DEPTH: from the bottom of the knob, through the sound at its starting place (55), to the top */
+static float deep(float d, float lo, float mid, float hi)
+{
+    return d < 0.55f ? lo + (mid - lo) * d / 0.55f : mid + (hi - mid) * (d - 0.55f) / 0.45f;
+}
+
 /* one stereo sample at 22050 Hz */
 static void engine_frame(float *outl, float *outr)
 {
@@ -305,15 +311,16 @@ static void engine_frame(float *outl, float *outr)
     }
     echo_lp += 0.3f * (back - echo_lp);
     echo_hp += 0.03f * (echo_lp - echo_hp);
-    float fb = 0.2f + 0.64f * depth;
+    float fb = deep(depth, 0.2f, 0.6425f, 0.84f);
     echo_b[echo_w] = (int16_t)(fm_tanhf(send_d + (echo_lp - echo_hp) * fb * 1.15f) * 16000.0f);
     echo_w = (echo_w + 1) & (ECHO_N - 1);
-    float wet = back * (0.08f + 1.3f * depth);
+    float wet = back * deep(depth, 0.08f, 0.73f, 1.4f);
 
     /* the plate, dark and long */
     float in = (send_r * 0.35f + wet * 0.3f) * (freeze ? 0.0f : 1.0f);
-    float g = freeze ? 0.998f : abyss ? 0.95f : 0.66f + 0.29f * depth, rv = 0.0f;
-    in += (l + r) * 0.6f * depth * depth * (freeze ? 0.0f : 1.0f);
+    float g = freeze ? 0.998f : abyss ? 0.95f : deep(depth, 0.66f, 0.837f, 0.95f), rv = 0.0f;
+    float over = fm_maxf(depth - 0.55f, 0.0f);
+    in += (l + r) * 1.3f * over * over * (freeze ? 0.0f : 1.0f);
     for (int k = 0; k < 4; k++) {
         float y = cmb[k][ci[k]];
         cmb_lp[k] = flush(cmb_lp[k] + (freeze ? 0.9f : 0.35f) * (y - cmb_lp[k]));
@@ -328,7 +335,7 @@ static void engine_frame(float *outl, float *outr)
         rv = y - v * 0.6f;
         if (++ci[4 + k] >= CL[4 + k]) ci[4 + k] = 0;
     }
-    rv *= (0.04f + 1.7f * depth + 0.4f * tail) * pump;
+    rv *= (deep(depth, 0.04f, 0.695f, 1.74f) + 0.4f * tail) * pump;
 
     /* HISS: always there, with crackle */
     float hs = 0.0f;

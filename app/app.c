@@ -83,7 +83,7 @@ static void song_defaults(void)
     for (int i = 0; i < 16; i += 4) song.step[L_KICK][i] = 1;
     for (int i = 2; i < 16; i += 4) song.step[L_HATS][i] = 1;
     song.loop_bars = 2; song.ttime = 2; song.murk = 50; song.tail = 60;
-    song.dark = 35; song.depth = 55; song.wear = 20; song.bpm = 108; song.drift = 0;
+    song.dark = 35; song.depth = 55; song.wear = 0; song.bpm = 108; song.drift = 0;
 }
 
 static int song_ok(void)
