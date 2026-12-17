@@ -30,7 +30,10 @@ static volatile uint32_t now_step;
 static volatile uint8_t playing;
 /* what the UI asks: a note to sound now */
 static volatile int16_t hit_req[4] = {-1, -1, -1, -1};
-static volatile uint8_t hit_type;              /* the chord type of a key's hit */
+static volatile uint8_t ghost, hit_type;
+static uint8_t mem_n[32], mem_t[32], old_n[32], old_t[32];    /* the chords played: these two bars, the two before */
+static struct { float ph[8], inc[8], t, len, lp; int on; } gv;
+static volatile float intro_gain = 1.0f;              /* the chord type of a key's hit */
 static volatile int count_in;                  /* sixteenths still to count before REC records */
 
 typedef struct { float ph[12], inc[12], env, dec, lp, lp2, t, f; int on; } voice_t;
@@ -75,6 +78,7 @@ static int prog_at(uint32_t s)
 
 static void trigger(int l, int note, int type)
 {
+    if (l == L_CHORDS && playing) { mem_n[now_step % 32u] = (uint8_t)note; mem_t[now_step % 32u] = (uint8_t)type; }
     float len = knob(l, 1);
     if (l == L_CHORDS) {
         const uint8_t *IV = CHORD[type];
@@ -104,6 +108,18 @@ static void on_step(uint32_t s)
     now_step = s;
     if (count_in) count_in--;
     int p = prog_at(s);
+    if (s % 32u == 0) {
+        memcpy(old_n, mem_n, sizeof old_n); memcpy(old_t, mem_t, sizeof old_t);
+        memset(mem_n, 0, sizeof mem_n);
+    }
+    int back = 31 - (int)(s % 32u);
+    if (ghost && old_n[back]) {
+        const uint8_t *IV = CHORD[old_t[back]];
+        for (int n = 0; n < 4; n++)
+            for (int k = 0; k < 2; k++)
+                gv.inc[n * 2 + k] = midi_hz(old_n[back] - 12 + IV[n]) * (k ? 1.006f : 1.0f) / SR;
+        gv.t = 0.0f; gv.len = SR * 1.6f; gv.on = 1;
+    }
     for (int l = 0; l < 4; l++) {
         uint32_t i = s % (16u * song.bars[l]);
         if (song.mute >> l & 1u) continue;
@@ -211,6 +227,19 @@ static void engine_frame(float *outl, float *outr)
         vu[i] = fm_maxf(fm_fabsf(a) * 1.6f, vu[i] * 0.99975f);
     }
 
+    if (gv.on) {                                     /* GHOST */
+        float u = gv.t / gv.len, g = 0.0f;
+        for (int k = 0; k < 8; k++) {
+            gv.ph[k] += gv.inc[k]; if (gv.ph[k] >= 1.0f) gv.ph[k] -= 1.0f;
+            g += morph(gv.ph[k], 0.45f);
+        }
+        gv.lp += 0.09f * (g * 0.09f - gv.lp);
+        g = gv.lp * u * u * (u > 0.94f ? (1.0f - u) / 0.06f : 1.0f);
+        send_d += g * 0.7f;
+        send_r += g * 3.0f;
+        if ((gv.t += 1.0f) >= gv.len || !ghost) gv.on = 0;
+    }
+
     /* the black keys' sounds, into the echo and the plate */
     float fx = sfx_render();
     send_d += fx * 0.8f;
@@ -269,13 +298,15 @@ static void engine_frame(float *outl, float *outr)
     float c = 0.95f - 0.88f * fm_sqrtf(dark);
     master_lp[0] += c * (ml - master_lp[0]);
     master_lp[1] += c * (mr - master_lp[1]);
-    *outl = fm_tanhf(master_lp[0] * 1.6f);
-    *outr = fm_tanhf(master_lp[1] * 1.6f);
+    *outl = fm_tanhf(master_lp[0] * 1.6f) * intro_gain;
+    *outr = fm_tanhf(master_lp[1] * 1.6f) * intro_gain;
 }
 
 static void engine_clear(void)
 {
     vc.env = vb.env = vk.env = vh.env = 0.0f;
+    gv.on = 0;
+    memset(mem_n, 0, sizeof mem_n); memset(old_n, 0, sizeof old_n);
     for (int i = 0; i < SFX_V; i++) sfx[i].on = 0;
     for (int i = 0; i < ECHO_N; i++) echo_b[i] = 0;
     for (int k = 0; k < 4; k++) for (int i = 0; i < CL[k]; i++) cmb[k][i] = 0.0f;

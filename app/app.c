@@ -1,7 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Submerged: controls and screen */
 #include "engine.h"
+#include "intro.h"
 
+#define INK RGB(216, 212, 198)
+#define SOFT RGB(125, 131, 133)
+#define DIM RGB(34, 40, 42)
+#define RUST RGB(168, 85, 63)
+#define GROUND RGB(10, 13, 15)
+#define DIM2 RGB(70, 78, 82)
 #define SONG_MAGIC 0x53425233u           /* "SBR3" */
 #define FX_TAP 250u
 #define FX_CLEAR NFX
@@ -17,6 +24,9 @@ static struct {
     char msg[24];
 } ui;
 
+static uint8_t intro;                 /* 1: playing */
+static uint32_t intro_t0;
+static song_t kept;                  /* the song, while the intro borrows the engine */
 static const char *const GNAME[5] = {"DARK", "DEPTH", "WEAR", "BPM", "DRIFT"};
 static const char *const LNAME[NL] = {"CHORDS", "BASS", "KICK", "HATS", "HISS"};
 static const char *const PNAME[NL][4] = {{"TONE", "LENGTH", "THICK", "LEVEL"}, {"TONE", "LENGTH", "HARM", "LEVEL"},
@@ -90,6 +100,46 @@ void app_init(void)
     if (plat_store_load(OBJ_SETTINGS, &song, sizeof song) != (int)sizeof song || !song_ok())
         song_defaults();
     }
+
+/* ------------------------------------------------------------------ intro --- */
+static void intro_start(void)
+{
+    kept = song;
+    song_defaults();
+    memset(song.step, 0, sizeof song.step);
+    memset(song.prog, 0, sizeof song.prog);
+    for (int i = 0; i < 16; i += 4) song.step[L_KICK][i] = 1;       /* the kick to the end, one chord a bar */
+    song.step[L_CHORDS][6] = 1;
+    song.bars[L_CHORDS] = 1;
+    song.prog[0] = 48;
+    song.dark = 40; song.depth = 70;
+    intro = 1;
+    intro_t0 = plat_ms();
+    intro_gain = 0.0f;
+    step_count = 0; step_left = 0.0f; playing = 1;
+}
+
+static void intro_end(void)
+{
+    intro = 0;
+    playing = 0;
+    engine_clear();
+    song = kept;
+    intro_gain = 1.0f;
+    ui.keys = plat_keys(); ui.btn = plat_buttons();    /* the key that skipped does nothing else */
+    for (int e = 0; e < NE; e++) plat_enc(e);
+    lcd_fill(0, 0, 240, 240, GROUND);
+    ui.redraw = 1;
+}
+
+static void intro_step(void)
+{
+    uint32_t ms = plat_ms() - intro_t0;
+    if (ms >= INTRO_MS || (ms > 300u && (plat_keys() || plat_buttons()))) { intro_end(); return; }
+    float t = (float)ms * 0.001f;
+    intro_gain = fm_clampf(t / 0.15f, 0.0f, 1.0f) * fm_clampf((7.0f - t) / 0.7f, 0.0f, 1.0f);
+    intro_draw(ms);
+}
 
 /* --------------------------------------------------------------------- UI --- */
 static void fx_send(void)
@@ -196,7 +246,11 @@ static void input(void)
         if (playing) playing = 0;
         else { step_count = 0; step_left = 0.0f; playing = 1; }
     }
-    if (down & 1u << B_HOME) { page(PG_HOME); ui.sel = 0; }
+    if (down & 1u << B_HOME) {         /* HOME on HOME: GHOST on, off */
+        if (ui.page == PG_HOME) ghost = !ghost;
+        page(PG_HOME);
+        ui.sel = 0;
+    }
     if (down & 1u << B_FX) page(ui.page == PG_FX ? PG_HOME : PG_FX);
     if (down & 1u << B_SEQ) {           /* chords and bass: chord steps, then rhythm, then back */
         if (ui.layer == L_HISS) ui.layer = L_CHORDS;
@@ -329,14 +383,9 @@ static void input(void)
     plat_leds(lit, klit);
 }
 
-void app_input_only(void) { input(); }
+void app_input_only(void) { if (!intro) input(); }
 
 /* ----------------------------------------------------------------- screen --- */
-#define INK RGB(216, 212, 198)
-#define SOFT RGB(125, 131, 133)
-#define DIM RGB(34, 40, 42)
-#define RUST RGB(168, 85, 63)
-#define GROUND RGB(10, 13, 15)
 static const uint16_t LCOL[NL] = {INK, RGB(79, 138, 139), RUST, RGB(169, 164, 143), RGB(96, 104, 108)};
 
 static int band_o;                       /* the band being drawn: screen y = y + band_o */
@@ -465,6 +514,7 @@ static void draw_page(void)
     if (ui.page == PG_HOME) {
         uint8_t g[5] = {song.dark, song.depth, song.wear, song.bpm, song.drift};
         header("SUBMERGED");
+        txt(108, 6, &FONT_XS, ghost ? "GHOST ON" : "GHOST OFF", ghost ? INK : DIM2);
         for (int l = 0; l < NL; l++) {
             int mute = song.mute >> l & 1u;
             txt(8, 22 + 33 * l, &FONT_XS, LNAME[l], mute ? DIM : SOFT);
@@ -552,13 +602,13 @@ static void draw(void)
 
 void app_ui_init(void)
 {
-    lcd_fill(0, 0, 240, 240, GROUND);
-    ui.redraw = 1;
+    intro_start();
 }
 
 void app_frame(void)
 {
     static uint32_t last;
+    if (intro) { intro_step(); return; }
     input();
     ann_tick(plat_ms());
     if (ui.redraw || plat_ms() - last >= 50u) {

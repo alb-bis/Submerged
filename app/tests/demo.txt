@@ -1,4 +1,4 @@
-wait 800
+wait 7500
 tap PLAY
 wait 3000
 turn K1 17

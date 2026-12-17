@@ -1,6 +1,6 @@
 # Submerged
 
-Version **0.0.5** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
+Version **0.0.6** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
 
 Status: early draft. It runs in the fm1-base simulator; **not yet tried on a real FM-1**.
 
@@ -12,6 +12,8 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 
 | Control | Function |
 | --- | --- |
+| Power on | Seven-second intro; any key skips it |
+| HOME, on HOME | GHOST on and off (off at power-on): the chords of the two bars before come back reversed, an octave down |
 | PLAY | Start and stop |
 | HOME | The five layers. K1-K4: SHAPE of CHORDS, BASS, KICK, HATS (sine, triangle, saw, square; hats: soft to metal). SELECT picks DARK, DEPTH, WEAR, BPM or DRIFT, ALGORITHM changes it |
 | HOME, black keys | Eleven small sounds: drop, sonar, bubbles, swell, chime, creak, buoy, clicks, thud, whale, radio |
