@@ -678,12 +678,17 @@ static void battery(int lv)
 
 static void header(const char *name)
 {
-    txt(8, 4, &FONT_B, plat_ms() < ui.msg_until ? ui.msg : name, INK);
-    if (ui.rec == REC_ON) box(192, 9, 8, 8, RGB(230, 70, 60));
-    if (ui.rec == REC_ARM) number(192, 6, &FONT_XS, (count_in + 3) / 4, RGB(230, 70, 60));
-    if (follow) {                        /* how far the sequence has moved */
-        txt(166, 6, &FONT_XS, follow > 0 ? "+" : "-", RUST);
-        number(173, 6, &FONT_XS, follow > 0 ? follow : -follow, RUST);
+    const char *h = plat_ms() < ui.msg_until ? ui.msg : name;
+    for (int x = 8; *h; h++) {                /* letters apart */
+        char ch[2] = {*h, 0};
+        txt(x, 4, &FONT_B, ch, INK);
+        x += text_w(&FONT_B, ch) + 1;
+    }
+    if (ui.rec == REC_ON) box(190, 9, 8, 8, RGB(230, 70, 60));
+    if (ui.rec == REC_ARM) number(190, 6, &FONT_XS, (count_in + 3) / 4, RGB(230, 70, 60));
+    if (follow && !ui.rec) {             /* how far the sequence has moved; REC has the place */
+        txt(186, 6, &FONT_XS, follow > 0 ? "+" : "-", RUST);
+        number(192, 6, &FONT_XS, follow > 0 ? follow : -follow, RUST);
     }
     battery(plat_battery());
 }
@@ -738,7 +743,7 @@ static void draw_page(void)
     if (ui.page == PG_HOME) {
         uint8_t g[6] = {song.dark, song.depth, song.wear, song.bpm, song.drift, song.p[L_HISS][3]};
         header("SUBMERGED");
-        txt(108, 6, &FONT_XS, ghost ? "GHOST ON" : "GHOST OFF", ghost ? INK : DIM2);
+        txt(120, 6, &FONT_XS, ghost ? "GHOST ON" : "GHOST OFF", ghost ? INK : DIM2);
         if (tide > 0.005f || tide_dir) {
             txt(70, 23, &FONT_XS, "TIDE", INK);
             box(100, 29, 44, 4, DIM);
@@ -755,17 +760,25 @@ static void draw_page(void)
             txt(128, 22, &FONT_XS, ">", RUST);
             number(136, 22, &FONT_XS, scene_req + 1, RUST);
         }
+        char names[6][8];                    /* each box as wide as its words need, the rest shared out */
+        int tw[6], used = 0;
         for (int i = 0; i < 6; i++) {
-            int w = i == 3 ? 55 : 35, x = 2 + 36 * i + (i > 3 ? 20 : 0), on = ui.sel == i + 1;   /* BPM's: wider, with its value */
-            char name[8];
-            strcpy(name, GNAME[i]);
-            if (i == 3) {
-                char *q = name + 3;
+            strcpy(names[i], GNAME[i]);
+            if (i == 3) {                    /* BPM with its value */
+                char *q = names[i] + 3;
                 *q++ = ' ';
                 if (song.bpm >= 100) *q++ = (char)('0' + song.bpm / 100);
                 *q++ = (char)('0' + song.bpm / 10 % 10); *q++ = (char)('0' + song.bpm % 10); *q = 0;
             }
-            int tx = x + (w - text_w(&FONT_XS, name)) / 2;
+            used += tw[i] = text_w(&FONT_XS, names[i]);
+        }
+        int air = 236 - 5 * 3 - used, x = 2;          /* 3: between two boxes */
+        if (air < 0) air = 0;
+        for (int i = 0; i < 6; i++, x += tw[i - 1] + 3) {
+            int on = ui.sel == i + 1, w = tw[i] + air / 6 + (i < air % 6);
+            const char *name = names[i];
+            int tx = x + (w - tw[i]) / 2;
+            tw[i] = w;                                 /* (from here on: the box) */
             if (!on) {                      /* the others: a thin line under the name, as long as the value */
                 box(x, 202, w, 1, DIM);
                 box(x, 202, w * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100), 1, SOFT);
