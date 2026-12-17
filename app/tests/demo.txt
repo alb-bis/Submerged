@@ -1,0 +1,22 @@
+wait 800
+tap PLAY
+wait 9000
+shot home.png
+wav groove.wav
+wait 9000
+wavstop
+turn SELECT 1
+wait 600
+shot layer.png
+tap SEQ
+wait 300
+shot seq.png
+tap FX
+wait 300
+tapkey w10
+tapkey b0
+wait 600
+shot fx.png
+wav fx.wav
+wait 6000
+wavstop

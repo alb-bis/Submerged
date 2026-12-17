@@ -1,0 +1,18 @@
+# Submerged: build settings (base/tools/build.py app)
+name = "SUBMERGED"
+words = "words.tsv"
+id_prefix = "FM-1_88"
+usb_manufacturer = "Submerged"
+usb_product = "Submerged FM-1"
+o2 = []
+ble = false
+companion = false
+tagline = "a dark dub machine"
+repo = "https://github.com/alb-bis/Submerged"
+install = "https://github.com/alb-bis/Submerged/releases"
+screenshot = "docs/img/cover.png"
+licence = "GPL-3.0-only"
+author = "alb-bis"
+description = "Dark, dreamlike dub: five layers you play and sequence, and a page of punch-in effects."
+tags = ["synth", "groovebox", "ambient"]
+credits = "Built on fm1-base. Voices after DUB-1 by sbegueria; FX page after Nightporter."

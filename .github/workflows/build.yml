@@ -1,0 +1,46 @@
+# Builds Submerged for the FM-1 with the JieLi toolchain pinned by fm1-base (base/tools/toolchain.lock).
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d   # v10.4.0
+
+      - name: ffmpeg (for the samples)
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Python packages (uv.lock)
+        working-directory: base
+        run: uv sync --frozen --group extras
+
+      - name: JieLi toolchain and SDK files
+        run: base/tools/setup_toolchain.sh --only jieli,ac79-sdk
+
+      - name: Build (release identity, version from app/app.h)
+        run: |
+          v=$(sed -n 's/^#define APP_VERSION "\(.*\)"/\1/p' app/app.h)
+          base/.venv/bin/python base/tools/build.py app --release "$v"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: app/build/*.fwsc
+          if-no-files-found: error
