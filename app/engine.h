@@ -457,6 +457,7 @@ static void engine_frame(float *outl, float *outr)
     fx_ramp();
     float pos = ((float)(now_step % 32u) + (t16 - (float)(int)t16)) * (1.0f / 32.0f);
     float snd_run = 0.0f, snd_orb = 0.0f, snd_sw = 0.0f;
+    fx_pos2 = pos;
     for (int i = 0; i < NT; i++) {
         float a = x[i], b = x[i], level = knob(i, 3) * (i == T_KICK ? 1.1f : 1.0f);
         if (i == T_KICK) level *= 1.0f - 0.7f * tide;     /* the drums go far */
@@ -496,6 +497,31 @@ static void engine_frame(float *outl, float *outr)
         send_r += spirit * 2.0f;
         if ((gv.t += 1.0f) >= gv.len || !ghost) gv.on = 0;
     }
+
+    /* DRONE (FX, on any target): the chord's root and fifth, low, detuned, its tone slowly opening and closing */
+    static float drn_ph[6], drn_f = 65.4f, drn_g, drn_lp[2][2], drn_lfo;
+    float drl = 0.0f, drr = 0.0f;
+    int drone = 0;
+    for (int i = 0; i < NT; i++) drone |= fx_mask[i] >> FX_DRONE & 1u;
+    drn_g = flush(drn_g + ((drone && intro_gain >= 1.0f ? 1.0f : 0.0f) - drn_g) * 0.00006f);
+    if (drn_g > 0.0005f) {
+        static const float MUL[6] = {1.0f, 1.004f, 1.4983f * 0.997f, 0.996f, 1.002f, 1.4983f * 1.003f};
+        drn_f += (midi_hz(36 + last_n % 12) - drn_f) * 0.0002f;          /* glides to the new chord */
+        drn_lfo += 0.117f / SR; if (drn_lfo >= 1.0f) drn_lfo -= 1.0f;
+        float c = 0.072f + 0.07f * (0.5f - 0.5f * fm_sin_turns(drn_lfo + 0.25f));
+        for (int k = 0; k < 6; k++) {
+            drn_ph[k] += drn_f * MUL[k] / SR; if (drn_ph[k] >= 1.0f) drn_ph[k] -= 1.0f;
+            float y = (2.0f * drn_ph[k] - 1.0f) * (k % 3 == 2 ? 0.6f : 1.0f);
+            if (k < 3) drl += y; else drr += y;
+        }
+        float *in[2] = {&drl, &drr};
+        for (int n = 0; n < 2; n++) {
+            drn_lp[n][0] = flush(drn_lp[n][0] + (*in[n] - drn_lp[n][0]) * c);
+            drn_lp[n][1] = flush(drn_lp[n][1] + (drn_lp[n][0] - drn_lp[n][1]) * c);
+            *in[n] = drn_lp[n][1] * 0.26f * drn_g * pump;
+        }
+    } else
+        drl = drr = 0.0f;
 
     /* the black keys' sounds, into the echo and the plate */
     float fx = sfx_render();
@@ -556,7 +582,7 @@ static void engine_frame(float *outl, float *outr)
 
     float side = wet * 0.55f, dubl, dubr;
     dub_process(snd_run, snd_orb, snd_sw, spb, pos, (int)(now_step / 8u), &dubl, &dubr);
-    float ml = l + side + rv + hs + fx + spirit + dubl, mr = r + side * 0.7f + rv + hs + fx + spirit + dubr;
+    float ml = l + side + rv + hs + fx + spirit + dubl + drl, mr = r + side * 0.7f + rv + hs + fx + spirit + dubr + drr;
     /* DARK: the whole mix under water (two poles) */
     float c = (0.95f - 0.88f * fm_sqrtf(fm_maxf(dark, 0.65f * water))) * (1.0f - tide * (0.45f + 0.5f * murk));
     master_lp[0] += c * (ml - master_lp[0]);

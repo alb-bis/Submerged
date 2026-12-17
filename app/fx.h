@@ -5,8 +5,8 @@
  * With everything off the sound goes through unchanged. */
 
 enum { T_CHORDS, T_BASS, T_KICK, T_HATS, NT };
-enum { FX_CHORUS, FX_FLANGER, FX_PHASER, FX_DRIVE, FX_CRUSH, FX_REVERB, FX_DELAY, FX_LOWPASS, FX_HIPASS,
-       FX_GATE8, FX_ERODE, FX_PUMP, FX_TREMOLO, FX_AUTOPAN, FX_VIBRATO, FX_HALF, FX_SWEEP, FX_FREEZE, FX_THROW,
+enum { FX_CHORUS, FX_FLANGER, FX_DRONE, FX_DRIVE, FX_CRUSH, FX_REVERB, FX_DELAY, FX_LOWPASS, FX_HIPASS,
+       FX_GATE8, FX_ERODE, FX_PUMP, FX_TREMOLO, FX_BREATHE, FX_VIBRATO, FX_HALF, FX_SWEEP, FX_FREEZE, FX_THROW,
        FX_ABYSS, FX_ROLL8, FX_ROLL16, FX_REVERSE, FX_TAPESTOP, FX_GATE3, FX_MUTE, NFX };
 enum { AM_RUNAWAY, AM_RISE, AM_ORBIT, AM_SWELL, NAM };     /* K1-K4 */
 enum { BC_CHORUS, BC_REVERB, BC_DELAY, BC_DRIVE };        /* the layers' own sound, fixed (the keys add to it) */
@@ -29,8 +29,9 @@ static int16_t *const fx_ch[NT] = {ch_a[0], ch_a[1], ch_b[0], ch_b[1]};
 static float *const fx_fl[NT] = {fl_a[0], fl_a[1], fl_b[0], fl_b[1]};
 static int16_t *const fx_rb[NT] = {rb_a[0], rb_a[1], rb_b[0], rb_b[1]};
 
+static float fx_pos2;                       /* 0..1 through two bars (BREATHE) */
 typedef struct {
-    float ap[2][4], lp[2], lp2[2], hp[2], hp2[2], hold[2], svl[2], svb[2], sw[2], sw2[2], ra[2], ra2[2];
+    float br[2], lp[2], lp2[2], hp[2], hp2[2], hold[2], svl[2], svb[2], sw[2], sw2[2], ra[2], ra2[2];
     float ph, fl_ph, ch_ph, vib, trem, lag, vel, keep, half_lag, hole, smooth;
     uint32_t seed;
     int slot;
@@ -162,16 +163,6 @@ static void fx_process(int i, float *l, float *r, float t16, float spb)
             if (s->cnt == 0) s->hold[c] = (float)(int)(x[c] * 20.0f) * 0.05f;
             x[c] += g[FX_CRUSH] * (s->hold[c] - x[c]);
         }
-        if (g[FX_PHASER] > 0.001f) {
-            float a = 0.55f + 0.38f * fm_sin_turns(s->ph);
-            y = x[c];
-            for (int j = 0; j < 4; j++) {
-                float o = s->ap[c][j] - a * y;
-                s->ap[c][j] = flush(y + a * o);
-                y = o;
-            }
-            x[c] += g[FX_PHASER] * ((x[c] + y) * 0.6f - x[c]);
-        }
     }
     s->cnt = s->cnt >= 4 ? 0 : s->cnt + 1;
     wrap1(&s->ph, 0.35f / SR);
@@ -213,9 +204,15 @@ static void fx_process(int i, float *l, float *r, float t16, float spb)
     }
     wrap1(&s->trem, 6.0f / SR);
     gate *= 1.0f - g[FX_TREMOLO] * (0.45f + 0.45f * fm_sin_turns(s->trem));
-    y = g[FX_AUTOPAN] * 0.9f * fm_sin_turns(FRAC(t16 * 0.25f));
-    x[0] *= gate * (1.0f + y);
-    x[1] *= gate * (1.0f - y);
+    x[0] *= gate; x[1] *= gate;
+    if (g[FX_BREATHE] > 0.001f) {          /* the sound goes under and comes up again, every two bars */
+        float w = 0.5f - 0.5f * fm_sin_turns(fx_pos2 + 0.25f);
+        for (int c = 0; c < 2; c++) {
+            s->br[c] = flush(s->br[c] + (x[c] - s->br[c]) * 0.12f);
+            y = (s->br[c] + (x[c] - s->br[c]) * w) * (0.4f + 0.7f * w);
+            x[c] += g[FX_BREATHE] * (y - x[c]);
+        }
+    }
 
     if (chorus > 0.001f) {
         wrap1(&s->ch_ph, 0.6f / SR);
