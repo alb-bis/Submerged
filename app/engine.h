@@ -83,14 +83,8 @@ static int ci[6];
 static float duck, step_left, hiss_g, water, dry_lp[2], echo_d, drift_ph, wow_ph, master_lp[2], hiss_lp, hiss_lp2, crack;
 static uint32_t step_count;
 
-/* the hats of the clean-drum scenes: a sample, played at the output's rate, past everything */
+/* the hats: a sample at the output's rate */
 #include "hat_smp.h"
-#ifndef HAT_DIRTY_SMP
-#define HAT_DIRTY_SMP 0                       /* 1: the sample, dirtied, in the other scenes too */
-#endif
-#ifndef HAT_DIRT
-#define HAT_DIRT 1                            /* 0 almost clean, 1, 2 dirtier */
-#endif
 static float hs_pos = (float)HAT_N, hs_env, hs_out[2];
 
 static void trigger(int l, int note, int type)
@@ -117,13 +111,8 @@ static void trigger(int l, int note, int type)
         vk.dec = 1.0f - 1.0f / (SR * (0.04f + len * len * 0.7f));
         duck = note == 2 ? 0.3f : 1.0f;
     } else {
-        if (song.flags & SC_WATER || HAT_DIRTY_SMP) {
-            hs_pos = 0.0f;
-            hs_env = note == 2 ? 0.35f : 1.0f;
-            return;
-        }
-        vh.env = (0.6f + 0.4f * fm_fabsf(noise())) * (note == 2 ? 0.4f : 1.0f); vh.t = 0.0f;
-        vh.dec = 1.0f - 1.0f / (SR * (0.008f + len * len * 0.25f));
+        hs_pos = 0.0f;
+        hs_env = note == 2 ? 0.35f : 1.0f;
     }
 }
 
@@ -319,22 +308,7 @@ static void engine_frame(float *outl, float *outr)
     x[T_KICK] = s;
 
     s = 0.0f;
-    if (vh.env > 0.0005f) {
-        float n = noise(), c = fm_clampf((0.15f + knob(L_HATS, 0) * 0.6f) * fm_exp2f(drift * 1.4f), 0.03f, 0.9f);
-        vh.lp += c * (n - vh.lp);                        /* band: under this, over that */
-        vh.lp2 += c * 0.35f * (vh.lp - vh.lp2);
-        float att = fm_clampf(vh.t / (0.0005f * SR + knob(L_HATS, 2) * 0.03f * SR), 0.0f, 1.0f);   /* SHAKE */
-        /* SHAPE: three squares that don't agree, for a metal edge */
-        float m = 0.0f;
-        static const float MF[3] = {3150.0f / SR, 4420.0f / SR, 5870.0f / SR};
-        for (int k = 0; k < 3; k++) {
-            vh.ph[k] += MF[k]; if (vh.ph[k] >= 1.0f) vh.ph[k] -= 1.0f;
-            m += vh.ph[k] < 0.5f ? 0.16f : -0.16f;
-        }
-        s = ((vh.lp - vh.lp2) * (1.0f - 0.6f * shape(L_HATS)) + m * shape(L_HATS)) * vh.env * att;
-        vh.env *= vh.dec; vh.t += 1.0f;
-    }
-    /* the sample: TONE its pitch, LENGTH shortens it */
+    /* the hats: TONE their pitch, LENGTH shortens, SHAKE softens the attack */
     hs_out[0] = hs_out[1] = 0.0f;
     if (hs_pos < (float)(HAT_N - 1)) {
         float step = fm_exp2f(knob(L_HATS, 0) - 0.55f);
@@ -342,16 +316,18 @@ static void engine_frame(float *outl, float *outr)
         for (int k = 0; k < 2 && hs_pos < (float)(HAT_N - 1); k++) {
             int at = (int)hs_pos;
             float fr = hs_pos - (float)at, a = (float)HAT_SMP[at], b = (float)HAT_SMP[at + 1];
-            hs_out[k] = (a + (b - a) * fr) * (1.0f / 32000.0f) * hs_env;
+            float soft = fm_maxf(knob(L_HATS, 2) - 0.4f, 0.0f) * 2000.0f;
+            float att = soft > 0.0f ? fm_clampf(hs_pos / soft, 0.0f, 1.0f) : 1.0f;
+            hs_out[k] = (a + (b - a) * fr) * (1.0f / 32000.0f) * hs_env * att;
             hs_env *= dec;
             hs_pos += step;
         }
     }
     if (!(song.flags & SC_WATER)) {              /* the other scenes: part dry on top, part through DARK and the rest */
-        static const float WET[3] = {0.2f, 0.45f, 0.8f};
-        static const float LV[3] = {0.5f, 0.63f, 1.0f};        /* all three as loud */
-        float w = WET[HAT_DIRT], d = (1.0f - w) * LV[HAT_DIRT] * knob(L_HATS, 3) * (1.0f - 0.65f * tide) * 0.4f * intro_gain;
-        s += (hs_out[0] + hs_out[1]) * w * 0.3f * LV[HAT_DIRT];
+        float w = (float)song.shape[L_HATS] * 0.01f, lv = 0.48f + 0.8f * w * w;   /* DIRT: as loud all the way */
+        float d = (1.0f - w) * lv * knob(L_HATS, 3) * (1.0f - 0.65f * tide) * 0.4f * intro_gain;
+        float x2 = hs_out[0] + hs_out[1], grit = fm_maxf(w - 0.8f, 0.0f) * 5.0f;   /* the last fifth: driven */
+        s += (x2 + grit * (fm_tanhf(x2 * 2.0f) - x2)) * w * 0.3f * lv;
         hs_out[0] *= d; hs_out[1] *= d;
         vu[T_HATS] = fm_maxf(fm_fabsf(hs_out[0]) * 4.0f, vu[T_HATS]);
     } else if (fx_mask[T_HATS]) {                /* an effect on the clean hats: through their bus */

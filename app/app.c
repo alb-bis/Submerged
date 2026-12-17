@@ -9,7 +9,7 @@
 #define RUST RGB(168, 85, 63)
 #define GROUND RGB(10, 13, 15)
 #define DIM2 RGB(70, 78, 82)
-#define SONG_MAGIC 0x53425239u           /* "SBR5" */
+#define SONG_MAGIC 0x53425241u           /* "SBR5" */
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
@@ -198,7 +198,7 @@ static void song_defaults(void)
     memset(&song, 0, sizeof song);
     song.magic = SONG_MAGIC;
     memcpy(song.p, P, sizeof P);
-    static const uint8_t SH[4] = {66, 0, 0, 20};
+    static const uint8_t SH[4] = {66, 0, 0, 80};
     memcpy(song.shape, SH, sizeof SH);
     scenes_default();
     scene_req = -1;
@@ -774,7 +774,7 @@ static void draw_page(void)
             int l = ui.zoom;
             box(0, 22, 240, 164, GROUND);
             txt(8, 26, &FONT_B, LNAME[l], LCOL[l]);
-            txt(160, 27, &FONT_XS, "SHAPE", SOFT);
+            txt(160, 27, &FONT_XS, l == L_HATS ? "DIRT" : "SHAPE", SOFT);
             number(208, 27, &FONT_XS, song.shape[l], INK);
             for (int x = 8, py = 0; x <= 232; x += 2) {   /* two plain cycles of the shape itself */
                 float u = (float)(x - 8) / 224.0f, y = l == L_HATS ? line_at(l, 0, u, x, t) : morph(FRAC(u * 2.0f), shape(l));
@@ -789,7 +789,7 @@ static void draw_page(void)
         wave(ui.layer, 114, 70, LCOL[ui.layer], t);
         txt(8, 190, &FONT_XS, ui.layer == L_HISS ? "PRESETS: LAYER" : "KEYS: PLAY   SEQ: STEPS", SOFT);
         if (ui.layer == L_CHORDS) { txt(160, 28, &FONT_XS, "CHORD", SOFT); txt(208, 28, &FONT_XS, TN[ui.type], INK); }
-        else if (ui.layer != L_HISS) { txt(160, 28, &FONT_XS, "SHAPE", SOFT); number(208, 28, &FONT_XS, song.shape[ui.layer], INK); }
+        else if (ui.layer != L_HISS) { txt(160, 28, &FONT_XS, ui.layer == L_HATS ? "DIRT" : "SHAPE", SOFT); number(208, 28, &FONT_XS, song.shape[ui.layer], INK); }
         bars4(PNAME[ui.layer], song.p[ui.layer]);
     } else if (ui.page == PG_TIDE) {
         static const char *const TT[5] = {"1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS"};
