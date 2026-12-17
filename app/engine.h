@@ -345,7 +345,7 @@ static void engine_frame(float *outl, float *outr)
         s += hs_out[1] * 0.3f;
         hs_out[0] = hs_out[1] = 0.0f;
     } else {
-        float g = knob(L_HATS, 3) * (1.0f - 0.65f * tide) * 0.27f * intro_gain;
+        float g = knob(L_HATS, 3) * (1.0f - 0.65f * tide) * 0.4f * intro_gain;
         hs_out[0] *= g; hs_out[1] *= g;
         vu[T_HATS] = fm_maxf(fm_fabsf(hs_out[0]) * 4.0f, vu[T_HATS]);
     }
