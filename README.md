@@ -1,6 +1,6 @@
 # Submerged
 
-Version **0.0.2** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
+Version **0.0.3** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
 
 Status: early draft. It runs in the fm1-base simulator; **not yet tried on a real FM-1**.
 

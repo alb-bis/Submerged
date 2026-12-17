@@ -65,6 +65,7 @@ static void trigger(int l, int note)
                 vc.inc[n * 3 + k] = midi_hz(note + IV[n]) * DT[k] / SR;
         vc.dec = 1.0f - 1.0f / (SR * (0.05f + len * len * 2.0f));
         vc.env = 1.0f; vc.t = 0.0f;
+        vc.f = fm_exp2f((float)(note - 46) / 12.0f * 0.8f);    /* the filter follows the keys */
     } else if (l == L_BASS) {
         vb.inc[0] = midi_hz(note) / SR;
         vb.dec = 1.0f - 1.0f / (SR * (0.08f + len * len * 3.0f));
@@ -121,9 +122,9 @@ static void engine_frame(float *outl, float *outr)
         s *= 0.11f / (float)(voices + 1);
         float att = fm_clampf(vc.t / (0.012f * SR), 0.0f, 1.0f);
         float cut = fm_clampf(0.015f + knob(L_CHORDS, 0) * knob(L_CHORDS, 0) * 0.45f + drift * 0.08f, 0.01f, 0.6f);
-        cut *= 0.4f + 0.6f * vc.env;
+        cut = fm_clampf(cut * vc.f * (0.55f + 0.45f * vc.env), 0.01f, 0.7f);
         vc.lp += cut * (s - vc.lp); vc.lp2 += cut * (vc.lp - vc.lp2);
-        s = vc.lp2 * vc.env * att * 2.2f;
+        s = vc.lp2 * vc.env * att * 7.0f;
         vc.env *= vc.dec; vc.t += 1.0f;
     }
     x[T_CHORDS] = s;
