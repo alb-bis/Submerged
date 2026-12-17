@@ -240,6 +240,8 @@ void app_init(void)
     }
 
 /* ------------------------------------------------------------------ intro --- */
+void app_splash(void) { lcd_fill(0, 0, 240, 240, C_BLACK); }   /* no name before the intro: the car comes first */
+
 static void intro_start(void)
 {
     kept = song;
@@ -349,6 +351,18 @@ static void play_key(int k)
     for (int i = 0; l < 2 && i < 16; i++)
         if (WHITE[i] == k) note += ui.acc;
     if (l < 2) ui.note[l] = (uint8_t)note;
+    if (l == L_CHORDS && ghost && playing) {         /* GHOST listens: this is the call */
+        float spb = SR * 15.0f / (float)song.bpm;
+        if (!call_c) call_root = (uint8_t)(48 + follow);      /* the key it was played over */
+        if (call_c == NCALL) {
+            for (int i = 1; i < NCALL; i++) { call_n[i - 1] = call_n[i]; call_t[i - 1] = call_t[i]; call_at[i - 1] = call_at[i]; }
+            call_c = NCALL - 1;
+        }
+        ans_c = 0;                                             /* playing on: the ghost waits */
+        call_n[call_c] = (uint8_t)note; call_t[call_c] = ui.type;
+        call_at[call_c] = step_count - (step_left > spb * 0.5f ? 1u : 0u);
+        call_c++;
+    }
     if (l == L_CHORDS) follow = (int8_t)((note - 48 + 126) % 12 - 6);   /* from C, the shortest way */
     hit_type = ui.type;
     hit_req[l] = (int16_t)note;

@@ -50,7 +50,14 @@ static volatile int8_t chord_oct;             /* OCT: the sequenced chords an oc
 static volatile float tide;               /* 0: the surface, 1: the bottom */
 static volatile int8_t tide_dir;
 static uint8_t mem_n[32], mem_t[32], old_n[32], old_t[32];    /* the chords played: these two bars, the two before */
-static struct { float ph[8], inc[8], t, len, lp; int on; } gv;
+static struct { float ph[8], inc[8], t, len, lp; int on, fwd; } gv;
+/* GHOST answering the player (after Wirfahrn's Lead): the chords played are the call (their sixteenth, note, type) */
+#define NCALL 8
+static volatile uint8_t call_n[NCALL], call_t[NCALL], call_c, call_root = 48;
+static volatile uint32_t call_at[NCALL];
+static uint8_t ans_n[NCALL], ans_t[NCALL];
+static uint32_t ans_at[NCALL], ans_quiet;          /* (until then: no reversed echo) */
+static volatile uint8_t ans_c;
 static volatile float intro_gain = 1.0f;              /* the chord type of a key's hit */
 static volatile int count_in;                  /* sixteenths still to count before REC records */
 
@@ -123,7 +130,56 @@ static void ghost_start(int note, int type)
     for (int n = 0; n < 4; n++)
         for (int k = 0; k < 2; k++)
             gv.inc[n * 2 + k] = midi_hz(note - 12 + IV[n]) * (k ? 1.008f : 1.0f) / SR;
-    gv.t = 0.0f; gv.len = SR * 2.0f; gv.on = 1;
+    gv.t = 0.0f; gv.len = SR * 2.0f; gv.on = 1; gv.fwd = 0;
+}
+
+static const uint8_t KEY[7] = {0, 2, 3, 5, 7, 8, 10};       /* natural minor */
+static int to_deg(int d)                                   /* semitones from the root -> scale degree */
+{
+    int oct = (d + 120) / 12 - 10, pc = d - 12 * oct, best = 0;
+    for (int i = 1; i < 7; i++)
+        if ((KEY[i] - pc) * (KEY[i] - pc) < (KEY[best] - pc) * (KEY[best] - pc)) best = i;
+    return 7 * oct + best;
+}
+static int of_deg(int g) { int oct = (g + 70) / 7 - 10; return 12 * oct + KEY[g - 7 * oct]; }
+static int near_tone(int g, int tones)                     /* the nearest other degree among tones (bits 0..6) */
+{
+    for (int k = 1; k < 7; k++) {
+        int up = noise() > 0.0f ? k : -k;
+        if (tones >> ((g + up + 70) % 7) & 1) return g + up;
+        if (tones >> ((g - up + 70) % 7) & 1) return g - up;
+    }
+    return g;
+}
+/* the answer: the call's rhythm, related notes (not a copy), starting by where the player stopped, strong beats on
+ * chord tones, closing on the root or the fifth. It starts on the next beat */
+static void answer_make(uint32_t s)
+{
+    int n = call_c, root = call_root, last = to_deg(call_n[n - 1] - root);
+    uint32_t go = (s + 4u) & ~3u;
+    for (int i = 0; i < n; i++) {
+        int g = to_deg(call_n[i] - root), a;
+        uint32_t off = call_at[i] - call_at[0];
+        if (i == 0) a = last + (noise() > 0.0f ? 1 : -1) * (noise() > 0.0f ? 2 : 1);
+        else if (i == n - 1) a = near_tone(g, 1 << 0 | 1 << 4);
+        else if (off % 8u == 0u) a = near_tone(g, 1 << 0 | 1 << 2 | 1 << 4 | 1 << 6);
+        else a = g + (noise() > 0.0f ? 1 : -1);
+        int note = root + of_deg(a);
+        ans_n[i] = (uint8_t)(note < 29 ? note + 12 : note > 84 ? note - 12 : note);
+        ans_t[i] = call_t[i];
+        ans_at[i] = go + off;
+    }
+    ans_c = (uint8_t)n;
+    ans_quiet = ans_at[n - 1] + 32u;
+    call_c = 0;
+}
+static void answer_note(int note, int type)                /* the ghost's voice, forwards: a soft stab */
+{
+    const uint8_t *IV = CHORD[type];
+    for (int n = 0; n < 4; n++)
+        for (int k = 0; k < 2; k++)
+            gv.inc[n * 2 + k] = midi_hz(note + IV[n]) * (k ? 1.008f : 1.0f) / SR;
+    gv.t = 0.0f; gv.len = SR * 1.1f; gv.on = 1; gv.fwd = 1;
 }
 
 static volatile int8_t scene_req = -1;        /* comes in at the next bar line */
@@ -184,7 +240,11 @@ static void on_step(uint32_t s)
         memset(mem_n, 0, sizeof mem_n);
     }
     int back = 31 - (int)(s % 32u);
-    if (ghost && old_n[back]) ghost_start(old_n[back], old_t[back]);
+    if (!ghost) call_c = ans_c = 0;
+    if (call_c && s >= call_at[call_c - 1] + 6u) answer_make(s);          /* a breath: the ghost's turn */
+    for (int i = 0; i < ans_c; i++)
+        if (ans_at[i] == s) answer_note(ans_n[i], ans_t[i]);
+    if (ghost && old_n[back] && !call_c && s >= ans_quiet) ghost_start(old_n[back], old_t[back]);
     for (int l = 0; l < 4; l++) {
         uint32_t i = s % (16u * song.bars[l]);
         if (song.mute >> l & 1u) continue;
@@ -373,7 +433,9 @@ static void engine_frame(float *outl, float *outr)
             g += morph(gv.ph[k], 0.6f);
         }
         gv.lp += 0.2f * (g * 0.11f - gv.lp);
-        spirit = gv.lp * u * fm_sqrtf(u) * (u > 0.93f ? (1.0f - u) / 0.07f : 1.0f);
+        float r = 1.0f - u;
+        spirit = gv.fwd ? gv.lp * r * r * (u < 0.01f ? u * 100.0f : 1.0f) * 1.3f
+                        : gv.lp * u * fm_sqrtf(u) * (u > 0.93f ? (1.0f - u) / 0.07f : 1.0f);
         send_d += spirit * 0.8f;
         send_r += spirit * 2.0f;
         if ((gv.t += 1.0f) >= gv.len || !ghost) gv.on = 0;
@@ -456,6 +518,7 @@ static void engine_clear(void)
     vc.env = vb.env = vk.env = vh.env = 0.0f;
     hs_pos = (float)HAT_N;
     gv.on = 0;
+    call_c = ans_c = 0; ans_quiet = 0;
     memset(mem_n, 0, sizeof mem_n); memset(old_n, 0, sizeof old_n);
     for (int i = 0; i < SFX_V; i++) sfx[i].on = 0;
     for (int i = 0; i < ECHO_N; i++) echo_b[i] = 0;

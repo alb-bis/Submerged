@@ -5,7 +5,8 @@
 #include "plat.h"
 
 #define APP_NAME "SUBMERGED"
-#define APP_SPLASH_RGB RGB(40, 90, 100)
+#define APP_SPLASH                        /* app.c: a black screen */
+void app_splash(void);
 #define APP_BLOCK 256u
 #define APP_VERSION "0.0.9"
 
