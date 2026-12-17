@@ -273,6 +273,12 @@ static const uint8_t PAL[6][6][3] = {
 };
 #define P(i, a) tint(PAL[intro_tone][i][0], PAL[intro_tone][i][1], PAL[intro_tone][i][2], a)
 
+static uint16_t ink(float a)       /* the type, fading in over the paper */
+{
+    const uint8_t *b = PAL[intro_tone][0], *f = PAL[intro_tone][5];
+    return RGB(b[0] + (int)((float)(f[0] - b[0]) * a), b[1] + (int)((float)(f[1] - b[1]) * a), b[2] + (int)((float)(f[2] - b[2]) * a));
+}
+
 static void stroke(int oy, float ph, int in, int out, int wmax, uint16_t col)
 {
     float c = fm_sin_turns(ph + 0.25f), s = fm_sin_turns(ph);
@@ -310,7 +316,7 @@ static void intro_draw(uint32_t ms)
     static const uint8_t B[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
     float t = (float)ms * 0.001f;
     float in = t < 4.4f, words = 1 - ease((t - 6.6f) / 0.4f);
-    float name = ease((t - 4.4f) / 0.6f) * words, sign = ease((t - 5.3f) / 0.6f) * words;
+    float name = ease((t - 4.4f) / 0.6f) * words;
     int gain = in ? (int)(256.0f * (1 - ease((t - 3.4f) / 1.0f))) : 0;    /* the scene goes down to black */
     travel = 5.2f * t + 2.0f;
     cam = (v3){-0.9f + 0.15f * fm_sinf(t * 0.4f), 4.9f, -12.6f + 0.2f * t};
@@ -371,11 +377,14 @@ static void intro_draw(uint32_t ms)
             for (int y = 190; y < 206; y += 3)      /* half under water: the lower part cut into ripples */
                 for (int j = y; j < y + (y > 197 ? 2 : 1); j++)
                     if (j >= oy && j < oy + 120) cv_rect(0, j - oy, 240, 1, P(0, name));
-            cv_text((240 - text_w(&JOST_XS, "ver. 0.2")) / 2, 208 - oy, &JOST_XS, "ver. 0.2", P(5, name));
-        }
-        if (sign > 0.02f) {
-            const char *s = "by alb:bis";
-            cv_text((240 - text_w(&JOST_S, s)) / 2, 220 - oy, &JOST_S, s, P(5, sign));
+            float rise = ease((t - 4.6f) / 1.2f);     /* the title surfaces from its foot upward */
+            for (int y = 175, top = 207 - (int)(32.0f * rise); y < top; y++)
+                if (y >= oy && y < oy + 120) cv_rect(0, y - oy, 240, 1, P(0, name));
+            float fade = rise * words;                /* the credits come in as it does */
+            if (fade > 0.02f) {
+                cv_text((240 - text_w(&JOST_S, "by alb:bis")) / 2, 206 - oy, &JOST_S, "by alb:bis", ink(fade));
+                cv_text((240 - text_w(&JOST_XS, "ver. 0.2")) / 2, 225 - oy, &JOST_XS, "ver. 0.2", ink(fade));
+            }
         }
         cv_blit(0, (uint32_t)oy);
     }
