@@ -29,6 +29,7 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 | OCT | The chords an octave down or up: what you play and the sequence (in SEQ: the length) |
 | SEL + OCT | The white keys a semitone up (+, sharp) or down (-, flat); again: natural. As on MemCard |
 | GLO | A four-page guide, then CPU now, CPU peak, dropouts and version. GLO turns the page, HOME leaves |
+| ENV | Filters for CHORDS, BASS, KICK, HATS or ALL (SELECT): K1 HI CUT (24 dB low-pass), K2 LO CUT (high-pass). The kick starts at 180 / 55 Hz; not saved |
 | SAVE | Keep patterns and sounds over power-off |
 
 ## Building

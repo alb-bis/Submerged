@@ -14,7 +14,7 @@
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
-enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_TIDE, PG_GLO };
+enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_TIDE, PG_GLO, PG_ENV };
 #define NHELP 4u                             /* pages of the guide, before the CPU's */
 enum { REC_OFF, REC_ARM, REC_ON };
 
@@ -25,6 +25,7 @@ static struct {
     uint32_t zoom_until;
     int8_t acc;                         /* SEL + OCT: 1 sharp, -1 flat, 0 natural, for the white keys */
     uint8_t help;                       /* GLO: the page of the guide */
+    uint8_t cut_to;                     /* ENV: CHORDS, BASS, KICK, HATS or all */
     uint32_t look_until;                /* SEQ: a bar picked with SELECT stays until then */
     uint32_t cpu_peak, cpu_next, peak_at;
     uint8_t sel_tap;
@@ -450,6 +451,7 @@ static void input(void)
         if (ui.page != PG_TIDE) page(PG_TIDE);
         else tide_dir = (int8_t)(tide_dir > 0 || (!tide_dir && tide > 0.5f) ? -1 : 1);
     }
+    if (down & 1u << B_ENV) page(ui.page == PG_ENV ? PG_HOME : PG_ENV);
     if (down & 1u << B_FX) page(ui.page == PG_FX ? PG_HOME : PG_FX);
     if (down & 1u << B_SEQ) {
         if (ui.layer == L_HISS) ui.layer = L_CHORDS;
@@ -506,7 +508,8 @@ static void input(void)
                     fx_am[i][k] = (uint8_t)clamp((int32_t)fx_am[i][k] + 2 * d[EN_K1 + k], 0, 100);
     } else {
         int ds = (d[EN_SELECT] > 0) - (d[EN_SELECT] < 0), dp = (d[EN_PRESET] > 0) - (d[EN_PRESET] < 0);
-        if (ui.page == PG_GLO) dp = ds = 0;  /* the guide: the knobs rest */
+        if (ui.page == PG_GLO || ui.page == PG_ENV) dp = 0;
+        if (ui.page == PG_GLO) ds = 0;  /* the guide: the knobs rest */
         if (dp && ui.page == PG_HOME) {      /* PRESETS on HOME: the scene */
             int n = clamp((scene_req >= 0 ? scene_req : song.scene) + (dp > 0 ? 1 : -1), 0, NSCENE - 1);   /* no wrap */
             scene_req = (int8_t)(n == song.scene ? -1 : n);
@@ -519,6 +522,13 @@ static void input(void)
             ui.bar = 0; ui.held = -1;
         }
         if (ui.page == PG_GLO) {
+        } else if (ui.page == PG_ENV) {        /* SELECT the target; K1 HI CUT, K2 LO CUT (right: cuts more) */
+            if (ds) ui.cut_to = (uint8_t)((ui.cut_to + NT + 1 + ds) % (NT + 1));
+            for (int i = 0; i < NT; i++) {
+                if (ui.cut_to != i && ui.cut_to != NT) continue;
+                if (d[EN_K1]) cut_hi[i] = (uint8_t)clamp(cut_hi[i] + (d[EN_K1] > 0 ? 1 : -1), 0, NHI - 1);
+                if (d[EN_K2]) cut_lo[i] = (uint8_t)clamp(cut_lo[i] + (d[EN_K2] > 0 ? 1 : -1), 0, NLO - 1);
+            }
         } else if (ui.page == PG_TIDE) {
             if (d[EN_K1]) { tide = fm_clampf(tide + 0.02f * (float)d[EN_K1], 0.0f, 1.0f); tide_dir = 0; }
             turn(&song.ttime, (d[EN_K2] > 0) - (d[EN_K2] < 0), 1, 0, 4);
@@ -610,6 +620,7 @@ static void input(void)
             if (song.step[ui.layer][16 * ui.bar + i]) klit |= 1u << WK[i];
     }
     if (ui.page == PG_GLO) lit |= 1u << B_GLO;
+    if (ui.page == PG_ENV) lit |= 1u << B_ENV;
     plat_glow(1);
     plat_leds(lit, klit);
 }
@@ -777,6 +788,35 @@ static void draw_fx(void)
     bars4(AM, (const uint8_t *)fx_am[ui.fx_to < NT ? ui.fx_to : 0]);
 }
 
+/* ENV: the two cuts of each target, all four in sight */
+static void draw_env(void)
+{
+    static const char *const TO[NT + 1] = {"CHORDS", "BASS", "KICK", "HATS", "ALL"};
+    for (int i = 0; i <= NT; i++) {
+        int x = 2 + 48 * i;
+        if (i == ui.cut_to) box(x, 2, 45, 20, i < NT ? LCOL[i] : INK);
+        else box(x, 20, 45, 2, DIM);
+        txt(x + (45 - text_w(&FONT_XS, TO[i])) / 2, 6, &FONT_XS, TO[i], i == ui.cut_to ? C_BLACK : SOFT);
+    }
+    txt(8, 30, &FONT_XS, "SELECT: WHICH    K1 / K2: CUT", SOFT);
+    txt(96, 52, &FONT_XS, "K1  HI CUT", INK);
+    txt(172, 52, &FONT_XS, "K2  LO CUT", INK);
+    for (int i = 0; i < NT; i++) {
+        int y = 76 + 38 * i, sel = ui.cut_to == i || ui.cut_to == NT;
+        if (sel) box(4, y - 6, 232, 32, DIM);
+        txt(12, y, &FONT_B, TO[i], sel ? INK : SOFT);
+        for (int k = 0; k < 2; k++) {
+            int x = 96 + 76 * k, v = k ? cut_lo[i] : cut_hi[i], n = (k ? NLO : NHI) - 1;
+            int hz = k ? LO_HZ[v] : HI_HZ[v];
+            if (v) number(x, y - 3, &FONT_B, hz, sel ? INK : SOFT);
+            else txt(x, y - 3, &FONT_B, "OFF", SOFT);
+            box(x, y + 17, 60, 3, sel ? C_BLACK : DIM);
+            box(x, y + 17, 60 * v / n, 3, RUST);
+        }
+    }
+    txt(8, 222, &FONT_XS, "HZ. ENV OR HOME: EXIT", SOFT);
+}
+
 /* GLO: a short guide, one page at a time, and last the figures of the machine */
 static void draw_glo(void)
 {
@@ -788,7 +828,7 @@ static void draw_glo(void)
         {{"SEL", "LAYER PAGES"}, {"SEQ", "STEPS"}, {"STEP+ALGO", "ITS NOTE"}, {"STEP+SEL", "CHORD TYPE"},
          {"SEQ+OCT", "1, 2, 4 BARS"}, {"SAVE", "KEEP IT ALL"}},
         {{"REC", "RECORD A LOOP"}, {"SEL+REC", "LOOP BARS"}, {"SEL+ARP", "UNDO, CLEAR"}, {"LFO", "TIDE"},
-         {"FX", "EFFECTS"}, {"GLO", "THIS GUIDE"}},
+         {"FX", "EFFECTS"}, {"ENV", "HI / LO CUT"}},
     };
     static const char *const TITLE[NHELP + 1] = {"BASICS", "THE KEYS", "PATTERNS", "MORE", "SYSTEM"};
     static const char *const L[4] = {"CPU NOW %", "CPU PEAK %", "DROPOUTS", "VERSION"};
@@ -820,6 +860,7 @@ static void draw_page(void)
     float t = (float)plat_ms() * 0.001f;
     if (ui.page == PG_FX) { draw_fx(); return; }
     if (ui.page == PG_GLO) { draw_glo(); return; }
+    if (ui.page == PG_ENV) { draw_env(); return; }
     if (ui.page == PG_HOME) {
         uint8_t g[6] = {song.dark, song.depth, song.wear, song.bpm, song.drift, song.p[L_HISS][3]};
         header("SUBMERGED");
@@ -956,7 +997,7 @@ static void draw(void)
         cv_begin(240, 120, GROUND);
         band_o = -120 * band;
         draw_page();
-        if (ui.page != PG_FX && ui.page != PG_GLO) draw_loopbar();
+        if (ui.page != PG_FX && ui.page != PG_GLO && ui.page != PG_ENV) draw_loopbar();
         cv_blit(0, 120u * (uint32_t)band);
     }
 }

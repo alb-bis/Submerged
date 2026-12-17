@@ -8,6 +8,7 @@
 #define NLOOP 256                        /* REC's loop: 16 bars at most */
 enum { L_CHORDS, L_BASS, L_KICK, L_HATS, L_HISS, NL };
 #include "fx.h"
+#include "cut.h"
 
 #define NTYPE 13
 static const uint8_t CHORD[NTYPE][4] = {   /* MemCard's list */
@@ -436,7 +437,7 @@ static void engine_frame(float *outl, float *outr)
         s += (x2 + grit * (fm_tanhf(x2 * 2.0f) - x2)) * w * 0.3f * lv;
         hs_out[0] *= d; hs_out[1] *= d;
         vu[T_HATS] = fm_maxf(fm_fabsf(hs_out[0]) * 4.0f, vu[T_HATS]);
-    } else if (fx_mask[T_HATS] || fx_am[T_HATS][0] || fx_am[T_HATS][1] || fx_am[T_HATS][2] || fx_am[T_HATS][3]) {                /* an effect on the clean hats: through their bus */
+    } else if (cut_hi[T_HATS] || cut_lo[T_HATS] || fx_mask[T_HATS] || fx_am[T_HATS][0] || fx_am[T_HATS][1] || fx_am[T_HATS][2] || fx_am[T_HATS][3]) {                /* an effect on the clean hats: through their bus */
         s += hs_out[1] * 0.3f;
         hs_out[0] = hs_out[1] = 0.0f;
     } else {
@@ -461,6 +462,8 @@ static void engine_frame(float *outl, float *outr)
         if (i == T_KICK) level *= room;
         if (i == T_HATS) level *= 1.0f - 0.65f * tide;
         fx_process(i, &a, &b, t16, spb);
+        cut_process(i, &a, &b);
+        if (i == T_KICK && cut_hi[i]) { a *= 1.35f; b *= 1.35f; }     /* what the cut takes, given back */
         float g = level * (i == T_KICK ? 1.0f : pump);
         a *= g; b *= g;
         rise_process(i, &a, &b, pos);
