@@ -85,6 +85,9 @@ static uint32_t step_count;
 
 /* the hats of the clean-drum scenes: a sample, played at the output's rate, past everything */
 #include "hat_smp.h"
+#ifndef HAT_DIRTY_SMP
+#define HAT_DIRTY_SMP 0                       /* 1: the sample, dirtied, in the other scenes too */
+#endif
 static float hs_pos = (float)HAT_N, hs_env, hs_out[2];
 
 static void trigger(int l, int note, int type)
@@ -111,7 +114,7 @@ static void trigger(int l, int note, int type)
         vk.dec = 1.0f - 1.0f / (SR * (0.04f + len * len * 0.7f));
         duck = note == 2 ? 0.3f : 1.0f;
     } else {
-        if (song.flags & SC_WATER) {
+        if (song.flags & SC_WATER || HAT_DIRTY_SMP) {
             hs_pos = 0.0f;
             hs_env = note == 2 ? 0.35f : 1.0f;
             return;
@@ -341,7 +344,10 @@ static void engine_frame(float *outl, float *outr)
             hs_pos += step;
         }
     }
-    if (fx_mask[T_HATS]) {                       /* an effect on the hats: through their bus */
+    if (!(song.flags & SC_WATER)) {              /* the other scenes: driven, then with everything else */
+        if (hs_out[0] != 0.0f || hs_out[1] != 0.0f) s += fm_tanhf((hs_out[0] + hs_out[1]) * 1.6f) * 0.24f;
+        hs_out[0] = hs_out[1] = 0.0f;
+    } else if (fx_mask[T_HATS]) {                /* an effect on the clean hats: through their bus */
         s += hs_out[1] * 0.3f;
         hs_out[0] = hs_out[1] = 0.0f;
     } else {
