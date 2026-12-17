@@ -526,8 +526,8 @@ static void input(void)
             if (ds) ui.cut_to = (uint8_t)((ui.cut_to + NT + 1 + ds) % (NT + 1));
             for (int i = 0; i < NT; i++) {
                 if (ui.cut_to != i && ui.cut_to != NT) continue;
-                turn(&cut_att[i], d[EN_K1], 4, 0, 100);
-                turn(&cut_res[i], d[EN_K2], 4, 0, 100);
+                turn((uint8_t *)&cut_att[i], d[EN_K1], 4, 0, 100);
+                turn((uint8_t *)&cut_res[i], d[EN_K2], 4, 0, 100);
                 if (d[EN_K3]) cut_hi[i] = (uint8_t)clamp(cut_hi[i] + (d[EN_K3] > 0 ? 1 : -1), 0, NHI - 1);
                 if (d[EN_K4]) cut_lo[i] = (uint8_t)clamp(cut_lo[i] + (d[EN_K4] > 0 ? 1 : -1), 0, NLO - 1);
             }
