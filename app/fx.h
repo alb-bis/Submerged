@@ -201,7 +201,7 @@ static void fx_process(int i, float *l, float *r, float t16, float spb)
     }
 
     float gate = 1.0f, e;
-    {   /* in time: gates open on the first half, pump ducks on every beat and comes back */
+    {   /* in time: gates open on the first half, DUCK (FX_PUMP) ducks on every beat and comes back */
         float f8 = FRAC(t16 * 0.5f), fb = FRAC(t16 * 0.25f), f3 = FRAC(t16 * (1.0f / 3.0f));
         e = fm_clampf((0.5f - f8) * 30.0f, 0.0f, 1.0f) * fm_clampf(f8 * 60.0f, 0.0f, 1.0f);
         gate *= 1.0f + g[FX_GATE8] * (e - 1.0f);
