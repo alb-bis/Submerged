@@ -37,7 +37,6 @@ static struct {
 
 static uint8_t intro;                 /* 1: playing */
 static uint32_t intro_t0;
-static song_t kept;                  /* the song, while the intro borrows the engine */
 static const char *const GNAME[6] = {"DARK", "DEPTH", "WEAR", "BPM", "DRIFT", "HISS"};
 static const char *const LNAME[NL] = {"CHORDS", "BASS", "KICK", "HATS", "HISS"};
 static const char *const PNAME[NL][4] = {{"TONE", "LENGTH", "THICK", "LEVEL"}, {"TONE", "LENGTH", "HARM", "LEVEL"},
@@ -247,16 +246,7 @@ void app_splash(void) { lcd_fill(0, 0, 240, 240, C_BLACK); }   /* no name before
 
 static void intro_start(void)
 {
-    kept = song;
-    song_defaults();
-    memset(song.step, 0, sizeof song.step);
-    for (int i = 0; i < 16; i += 4) song.step[L_KICK][i] = 1;       /* the kick to the end, one chord a bar */
-    song.step[L_CHORDS][6] = 48;
-    for (int l = 0; l < 4; l++) song.bars[l] = 1;
-    song.flags = 0;
-    song.bpm = bpm_to = 108;
-    song.dark = 40; song.depth = 70;
-    song.p[L_HISS][3] = 50;             /* the intro keeps its hiss */
+    /* no music of its own: the first scene starts with the intro, and goes on when it ends */
     intro = 1;
     intro_t0 = plat_ms();
     intro_gain = 0.0f;
@@ -268,12 +258,6 @@ static void intro_start(void)
 static void intro_end(void)
 {
     intro = 0;
-    playing = 0;
-    engine_clear();
-    song = kept;
-    bpm_to = song.bpm;
-    bank_build();                 /* the intro's defaults went over the saved scenes */
-    step_count = 0; step_left = 0.0f; playing = 1;
     intro_gain = 1.0f;
     ui.keys = plat_keys(); ui.btn = plat_buttons();    /* the key that skipped does nothing else */
     for (int e = 0; e < NE; e++) plat_enc(e);
@@ -286,7 +270,7 @@ static void intro_step(void)
     uint32_t ms = plat_ms() - intro_t0;
     if (ms >= INTRO_MS || (ms > 300u && (plat_keys() || plat_buttons()))) { intro_end(); return; }
     float t = (float)ms * 0.001f;
-    intro_gain = fm_clampf(t / 0.15f, 0.0f, 1.0f) * fm_clampf((7.0f - t) / 0.7f, 0.0f, 1.0f);
+    intro_gain = fm_clampf(t / 0.6f, 0.0f, 1.0f);      /* in, and then it stays: the scene plays on */
     intro_draw(ms);
 }
 
