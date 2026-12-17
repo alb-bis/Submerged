@@ -99,6 +99,7 @@ static float hs_pos = (float)HAT_N, hs_env, hs_out[2];
 
 static void trigger(int l, int note, int type)
 {
+    if (l < NT) att_hit(l);
     if (l == L_CHORDS) { last_n = (uint8_t)note; last_t = (uint8_t)type; }
     if (l == L_CHORDS && playing) { mem_n[now_step % 32u] = (uint8_t)(note - follow); mem_t[now_step % 32u] = (uint8_t)type; }
     float len = knob(l, 1);
@@ -437,7 +438,7 @@ static void engine_frame(float *outl, float *outr)
         s += (x2 + grit * (fm_tanhf(x2 * 2.0f) - x2)) * w * 0.3f * lv;
         hs_out[0] *= d; hs_out[1] *= d;
         vu[T_HATS] = fm_maxf(fm_fabsf(hs_out[0]) * 4.0f, vu[T_HATS]);
-    } else if (cut_hi[T_HATS] || cut_lo[T_HATS] || fx_mask[T_HATS] || fx_am[T_HATS][0] || fx_am[T_HATS][1] || fx_am[T_HATS][2] || fx_am[T_HATS][3]) {                /* an effect on the clean hats: through their bus */
+    } else if (cut_hi[T_HATS] || cut_lo[T_HATS] || cut_att[T_HATS] || fx_mask[T_HATS] || fx_am[T_HATS][0] || fx_am[T_HATS][1] || fx_am[T_HATS][2] || fx_am[T_HATS][3]) {                /* an effect on the clean hats: through their bus */
         s += hs_out[1] * 0.3f;
         hs_out[0] = hs_out[1] = 0.0f;
     } else {
@@ -462,6 +463,7 @@ static void engine_frame(float *outl, float *outr)
         if (i == T_KICK) level *= room;
         if (i == T_HATS) level *= 1.0f - 0.65f * tide;
         fx_process(i, &a, &b, t16, spb);
+        att_process(i, &a, &b);
         cut_process(i, &a, &b);
         if (i == T_KICK && cut_hi[i]) { a *= 1.35f; b *= 1.35f; }     /* what the cut takes, given back */
         float g = level * (i == T_KICK ? 1.0f : pump);

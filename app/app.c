@@ -522,12 +522,14 @@ static void input(void)
             ui.bar = 0; ui.held = -1;
         }
         if (ui.page == PG_GLO) {
-        } else if (ui.page == PG_ENV) {        /* SELECT the target; K1 HI CUT, K2 LO CUT (right: cuts more) */
+        } else if (ui.page == PG_ENV) {        /* SELECT the target; K1 ATTACK, K2 RESO, K3 HI CUT, K4 LO CUT */
             if (ds) ui.cut_to = (uint8_t)((ui.cut_to + NT + 1 + ds) % (NT + 1));
             for (int i = 0; i < NT; i++) {
                 if (ui.cut_to != i && ui.cut_to != NT) continue;
-                if (d[EN_K1]) cut_hi[i] = (uint8_t)clamp(cut_hi[i] + (d[EN_K1] > 0 ? 1 : -1), 0, NHI - 1);
-                if (d[EN_K2]) cut_lo[i] = (uint8_t)clamp(cut_lo[i] + (d[EN_K2] > 0 ? 1 : -1), 0, NLO - 1);
+                turn(&cut_att[i], d[EN_K1], 4, 0, 100);
+                turn(&cut_res[i], d[EN_K2], 4, 0, 100);
+                if (d[EN_K3]) cut_hi[i] = (uint8_t)clamp(cut_hi[i] + (d[EN_K3] > 0 ? 1 : -1), 0, NHI - 1);
+                if (d[EN_K4]) cut_lo[i] = (uint8_t)clamp(cut_lo[i] + (d[EN_K4] > 0 ? 1 : -1), 0, NLO - 1);
             }
         } else if (ui.page == PG_TIDE) {
             if (d[EN_K1]) { tide = fm_clampf(tide + 0.02f * (float)d[EN_K1], 0.0f, 1.0f); tide_dir = 0; }
@@ -788,33 +790,39 @@ static void draw_fx(void)
     bars4(AM, (const uint8_t *)fx_am[ui.fx_to < NT ? ui.fx_to : 0]);
 }
 
-/* ENV: the two cuts of each target, all four in sight */
+/* ENV: the four values of each target, all in sight */
 static void draw_env(void)
 {
     static const char *const TO[NT + 1] = {"CHORDS", "BASS", "KICK", "HATS", "ALL"};
+    static const char *const COL[4] = {"ATTACK", "RESO", "HI CUT", "LO CUT"};
+    static const char *const KN[4] = {"K1", "K2", "K3", "K4"};
     for (int i = 0; i <= NT; i++) {
         int x = 2 + 48 * i;
         if (i == ui.cut_to) box(x, 2, 45, 20, i < NT ? LCOL[i] : INK);
         else box(x, 20, 45, 2, DIM);
         txt(x + (45 - text_w(&FONT_XS, TO[i])) / 2, 6, &FONT_XS, TO[i], i == ui.cut_to ? C_BLACK : SOFT);
     }
-    txt(8, 30, &FONT_XS, "SELECT: WHICH    K1 / K2: CUT", SOFT);
-    txt(96, 52, &FONT_XS, "K1  HI CUT", INK);
-    txt(172, 52, &FONT_XS, "K2  LO CUT", INK);
+    txt(8, 30, &FONT_XS, "SELECT: WHICH    CUTS IN HZ", SOFT);
+    for (int k = 0; k < 4; k++) {
+        txt(62 + 45 * k, 48, &FONT_XS, KN[k], SOFT);
+        txt(62 + 45 * k, 60, &FONT_XS, COL[k], INK);
+    }
     for (int i = 0; i < NT; i++) {
-        int y = 76 + 38 * i, sel = ui.cut_to == i || ui.cut_to == NT;
-        if (sel) box(4, y - 6, 232, 32, DIM);
-        txt(12, y, &FONT_B, TO[i], sel ? INK : SOFT);
-        for (int k = 0; k < 2; k++) {
-            int x = 96 + 76 * k, v = k ? cut_lo[i] : cut_hi[i], n = (k ? NLO : NHI) - 1;
-            int hz = k ? LO_HZ[v] : HI_HZ[v];
-            if (v) number(x, y - 3, &FONT_B, hz, sel ? INK : SOFT);
+        int y = 84 + 34 * i, sel = ui.cut_to == i || ui.cut_to == NT;
+        if (sel) box(4, y - 6, 232, 30, DIM);
+        txt(8, y, &FONT_XS, TO[i], sel ? INK : SOFT);
+        for (int k = 0; k < 4; k++) {
+            int x = 62 + 45 * k;
+            int v = k == 0 ? cut_att[i] : k == 1 ? cut_res[i] : k == 2 ? cut_hi[i] : cut_lo[i];
+            int n = k < 2 ? 100 : (k == 2 ? NHI : NLO) - 1;
+            if (k < 2) number(x, y - 3, &FONT_B, v, sel ? INK : SOFT);
+            else if (v) number(x, y - 3, &FONT_B, k == 2 ? HI_HZ[v] : LO_HZ[v], sel ? INK : SOFT);
             else txt(x, y - 3, &FONT_B, "OFF", SOFT);
-            box(x, y + 17, 60, 3, sel ? C_BLACK : DIM);
-            box(x, y + 17, 60 * v / n, 3, RUST);
+            box(x, y + 17, 38, 3, sel ? C_BLACK : DIM);
+            box(x, y + 17, 38 * v / n, 3, RUST);
         }
     }
-    txt(8, 222, &FONT_XS, "HZ. ENV OR HOME: EXIT", SOFT);
+    txt(8, 222, &FONT_XS, "ENV OR HOME: EXIT", SOFT);
 }
 
 /* GLO: a short guide, one page at a time, and last the figures of the machine */
@@ -828,7 +836,7 @@ static void draw_glo(void)
         {{"SEL", "LAYER PAGES"}, {"SEQ", "STEPS"}, {"STEP+ALGO", "ITS NOTE"}, {"STEP+SEL", "CHORD TYPE"},
          {"SEQ+OCT", "1, 2, 4 BARS"}, {"SAVE", "KEEP IT ALL"}},
         {{"REC", "RECORD A LOOP"}, {"SEL+REC", "LOOP BARS"}, {"SEL+ARP", "UNDO, CLEAR"}, {"LFO", "TIDE"},
-         {"FX", "EFFECTS"}, {"ENV", "HI / LO CUT"}},
+         {"FX", "EFFECTS"}, {"ENV", "ATTACK, CUTS"}},
     };
     static const char *const TITLE[NHELP + 1] = {"BASICS", "THE KEYS", "PATTERNS", "MORE", "SYSTEM"};
     static const char *const L[4] = {"CPU NOW %", "CPU PEAK %", "DROPOUTS", "VERSION"};
