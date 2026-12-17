@@ -12,7 +12,7 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 
 | Control | Function |
 | --- | --- |
-| Power on | Seven-second intro; any key skips it. The loop is already playing when it ends |
+| Power on | Seven-second intro; any key skips it. The loop is already playing when it ends. The record label behind the title comes in six colourways, a new one at each power-on |
 | HOME, on HOME | GHOST on and off (off at power-on): the chords of the two bars before come back reversed, an octave down |
 | PLAY | Start and stop; HISS fades out and in with it |
 | Chord keys | A chord you play (HOME, CHORDS page) moves the sequenced chords and bass to it, until another; C brings them back |
