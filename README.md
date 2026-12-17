@@ -26,6 +26,7 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 | LFO | TIDE. K1: depth by hand, K2: bars to sink or rise, K3: MURK, K4: TAIL. LFO again: sink, or rise |
 | SEQ | One page, 16 steps a bar, each with its note. White keys set and take steps. A step held: ALGORITHM its note, SELECT its type (chords). SELECT: bar. OCT: length (1, 2, 4 bars). REC: clear |
 | FX | 26 effects and CLEAR. Tap latches, hold is momentary. SELECT: CHORDS, BASS, KICK, HATS, ALL. K1-K4: chorus, reverb, delay, drive |
+| OCT | The chords an octave down or up: what you play and the sequence (in SEQ: the length) |
 | SEL + OCT | The white keys a semitone up (+, sharp) or down (-, flat); again: natural. As on MemCard |
 | GLO | A four-page guide, then CPU now, CPU peak, dropouts and version. GLO turns the page, HOME leaves |
 | SAVE | Keep patterns and sounds over power-off |

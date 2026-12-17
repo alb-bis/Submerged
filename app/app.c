@@ -472,6 +472,7 @@ static void input(void)
             if (ui.bar >= b) ui.bar = 0;
         } else {
             ui.oct = (int8_t)clamp(ui.oct + oct, -1, 1);
+            chord_oct = ui.oct;
             app_say("OCTAVE", ui.oct < 0 ? "-1" : ui.oct ? "+1" : "0");
         }
     }
@@ -536,10 +537,10 @@ static void input(void)
                     ui.held = (int8_t)i;
                     ui.held_old = song.step[l][at] != 0;
                     if (!ui.held_old) {
-                        song.step[l][at] = l < 2 ? ui.note[l] : 1;
+                        song.step[l][at] = l == L_CHORDS ? clamp(ui.note[l] - 12 * ui.oct, 24, 72) : l < 2 ? ui.note[l] : 1;
                         if (l == L_CHORDS) song.stype[at] = ui.type;
                     }
-                    if (!playing) { hit_type = song.stype[at]; hit_req[l] = song.step[l][at]; }
+                    if (!playing) { hit_type = song.stype[at]; hit_req[l] = (int16_t)(song.step[l][at] + (l == L_CHORDS ? 12 * ui.oct : 0)); }
                 }
                 if (ui.keys & ~keys & bit && ui.held == i) {
                     if (ui.held_old == 1) song.step[l][at] = 0;     /* a tap on a step takes it away */
@@ -550,7 +551,7 @@ static void input(void)
                 int at = 16 * ui.bar + ui.held, da = (d[EN_ALGO] > 0) - (d[EN_ALGO] < 0);
                 if (da) {
                     song.step[l][at] = (uint8_t)clamp(song.step[l][at] + da, 24, 72);
-                    ui.note[l] = song.step[l][at];
+                    ui.note[l] = (uint8_t)(song.step[l][at] + (l == L_CHORDS ? 12 * ui.oct : 0));
                 }
                 if (ds && l == L_CHORDS) {
                     song.stype[at] = (uint8_t)((song.stype[at] + NTYPE + ds) % NTYPE);
@@ -558,7 +559,7 @@ static void input(void)
                 }
                 if (da || (ds && l == L_CHORDS)) {          /* turned: the release keeps it */
                     ui.held_old = 2;
-                    hit_type = song.stype[at]; hit_req[l] = song.step[l][at];
+                    hit_type = song.stype[at]; hit_req[l] = (int16_t)(song.step[l][at] + (l == L_CHORDS ? 12 * ui.oct : 0));
                 }
             } else if (ds)
                 ui.bar = (uint8_t)clamp(ui.bar + ds, 0, song.bars[l] - 1);
@@ -762,7 +763,7 @@ static void draw_glo(void)
         {{"HOME", "LAYERS; AGAIN: GHOST"}, {"PLAY", "START, STOP"}, {"PRESETS", "SCENE (IN HOME)"}, {"K1-K4", "SHAPE"},
          {"SELECT", "PICK A VALUE"}, {"ALGO", "SET IT, OR CHORD"}},
         {{"WHITE", "CHORDS"}, {"BLACK", "HOME: SOUNDS"}, {"SEL+OCT+", "SHARP #"}, {"SEL+OCT-", "FLAT b"},
-         {"OCT -+", "OCTAVE"}, {"ARP", "MUTE A LAYER"}},
+         {"OCT -+", "CHORD OCTAVE"}, {"ARP", "MUTE A LAYER"}},
         {{"SEL", "LAYER PAGES"}, {"SEQ", "STEPS"}, {"STEP+ALGO", "ITS NOTE"}, {"STEP+SEL", "CHORD TYPE"},
          {"SEQ+OCT", "1, 2, 4 BARS"}, {"SAVE", "KEEP IT ALL"}},
         {{"REC", "RECORD A LOOP"}, {"SEL+REC", "LOOP BARS"}, {"SEL+ARP", "UNDO, CLEAR"}, {"LFO", "TIDE"},
