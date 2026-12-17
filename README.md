@@ -16,7 +16,7 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 | HOME, on HOME | GHOST on and off (off at power-on): the chords of the two bars before come back reversed, an octave down |
 | PLAY | Start and stop; HISS fades out and in with it |
 | Chord keys | A chord you play (HOME, CHORDS page) moves the sequenced chords and bass to it, until another; C brings them back |
-| PRESETS on HOME | 8 scenes: chords, bass, kick and hats, coming in at the next bar line; the tempo then glides to the scene's, 1 BPM a bar. 1-2 slow, 3-4 off-beat, 5-6 clean drums over a drowned mix, 7-8 quick with stray hits. SEQ edits the one you are in, SAVE keeps them all |
+| PRESETS on HOME | 20 scenes from 112 to 131 BPM: chords, bass, kick and hats, coming in at the next bar line; the tempo then glides to the scene's, 1 BPM a bar. One BPM apart, no wrap at the ends: slow and sparse, then off-beat, clean drums over a drowned mix, stray hits. SEQ edits the one you are in, SAVE keeps the changed ones (8 at most) |
 | SEL on HOME | Tap: the layer pages (PRESETS then walks the layers) |
 | HOME | The five layers. K1-K4: SHAPE of CHORDS, BASS, KICK, HATS (sine, triangle, saw, square; hats: soft to metal). SELECT picks DARK, DEPTH, WEAR, BPM, DRIFT or HISS (its level), ALGORITHM changes it: the box fills with the value. Nothing picked: ALGORITHM picks the chord the keys play (m7, M7, m9, M9, 7, 9, sus2, sus4, add9, m11, 6, m, maj) |
 | HOME, black keys | Eleven small sounds: drop, sonar, bubbles, swell, chime, creak, buoy, clicks, thud, whale, radio |

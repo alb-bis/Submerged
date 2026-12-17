@@ -9,7 +9,7 @@
 #define RUST RGB(168, 85, 63)
 #define GROUND RGB(10, 13, 15)
 #define DIM2 RGB(70, 78, 82)
-#define SONG_MAGIC 0x53425238u           /* "SBR5" */
+#define SONG_MAGIC 0x53425239u           /* "SBR5" */
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
@@ -80,46 +80,111 @@ typedef struct {
     struct { uint8_t note, type, low; } ch[2];
 } preset_t;
 enum { m7, M7, m9, M9, C7, C9, SUS2, SUS4, ADD9, M11 };
-static const preset_t SCENES[NSCENE] = {
-    /* 1, 2: slow and drowned, one chord on the fourth beat */
-    {112, 0, "x...x...x...x...", "x...x...x...x...", "o...o...o...o...", "o...o...o...o.o.",
+static const preset_t SCENES[NSCENE] = {    /* by tempo: a step of PRESETS is a BPM, a bar */
+    {112, 0,
+        "x...x...x...x...", "x...x...x...x...", "o...o...o...o...", "o...o...o...o.o.",
         "............x...", "............x...", "..x.......x.....", {{48, m9, 36}, {48, m9, 36}}},
-    {114, 0, "x...x...x...x...", "x...x...x...x..o", "....o.......o...", "....o.......o.o.",
+    {113, 0,
+        "x...x...x...x...", "x...x...x...x...", "o...o...o.o.o...", "o...o...o.o.o.o.",
+        "............x...", "..........x.....", "..x.......x.....", {{48, m9, 36}, {46, M9, 34}}},
+    {114, 0,
+        "x...x...x...x...", "x...x...x...x..o", "....o.......o...", "....o.......o.o.",
         "............x...", "........x.......", "x.........x.....", {{48, m7, 36}, {44, M9, 32}}},
-    /* 3, 4: off the beat, into the echo */
-    {120, 0, "x...x.o.x...x.o.", "x...x.o.x...x.oo", "..x...x...x...x.", "..x...x...x..xx.",
+    {115, 0,
+        "x...x...x...x...", "x...x...x...x.o.", "....o.......o...", "..o.o.......o.o.",
+        "........x.......", "............x.x.", "x.........x.....", {{44, M7, 32}, {48, m7, 36}}},
+    {116, 0,
+        "x...x...x...x...", "x...x...x..ox...", "..o...o...o...o.", "..o...o...o...x.",
+        "......x.........", "............x...", "..x.....x.......", {{53, m9, 29}, {48, m9, 36}}},
+    {117, 0,
+        "x...x...x.o.x...", "x...x...x.o.x.o.", "..x...x...x...x.", "..x...x...x...x.",
+        "...x........x...", "......x.........", "......x.......x.", {{48, M11, 36}, {46, m7, 34}}},
+    {118, 0,
+        "x...x.o.x...x...", "x...x.o.x...x.o.", "..x...o...x...o.", "..x...o...x.o.x.",
+        "...x.....x......", "...x........x...", "x.....x.....x...", {{48, m7, 36}, {44, M9, 32}}},
+    {119, 0,
+        "x...x...x...x...", "x...x...x.o.x..o", "..x...x...x...x.", "..x.o.x...x.o.x.",
+        "......x.....x...", "...x.....x......", "..x...x...x.....", {{50, m7, 38}, {48, m9, 36}}},
+    {120, 0,
+        "x...x.o.x...x.o.", "x...x.o.x...x.oo", "..x...x...x...x.", "..x...x...x..xx.",
         "...x...x.....x..", "...x.....x......", "......x.......x.", {{48, m7, 36}, {48, m7, 36}}},
-    {122, 0, "x...x...x...x...", "x...x...x..ox...", "..x...x...x...x.", "..x...x.o.x...x.",
+    {121, 0,
+        "x...x.o.x...x...", "x...x.o.x..ox...", "..x...x.o.x...x.", "..x.o.x...x.o.x.",
+        "...x...x....x...", ".....x.....x....", "...x.......x....", {{48, m9, 36}, {43, SUS4, 31}}},
+    {122, 0,
+        "x...x...x...x...", "x...x...x..ox...", "..x...x...x...x.", "..x...x.o.x...x.",
         "...x.....x....x.", "......x..x......", "...x......x.....", {{48, m9, 36}, {53, m9, 29}}},
-    /* 5, 6: clean drums over everything under water */
-    {124, SC_WATER, "x...x...x...x...", "x...x...x...x...", "..x...x...x...x.", "..x...x...x.o.xo",
+    {123, 0,
+        "x...x...x...x...", "x...x...x..ox.o.", "..x...x...x...x.", "o.x.o.x.o.x.o.x.",
+        "......x..x......", "...x.....x..x...", "...x...x..x.....", {{53, m9, 29}, {49, M7, 37}}},
+    {124, SC_WATER,
+        "x...x...x...x...", "x...x...x...x...", "..x...x...x...x.", "..x...x...x.o.xo",
         "x.......x.......", "x.......x.....x.", "..x...x...x...x.", {{48, m9, 36}, {46, M9, 34}}},
-    {126, SC_WATER, "x...x...x...x..o", "x...x...x..ox.o.", "o.x.o.x.o.x.o.x.", "o.x.o.x.o.x.xxx.",
+    {125, SC_WATER,
+        "x...x...x...x...", "x...x...x...x.o.", "..x...x...x...x.", "..x.o.x...x.o.x.",
+        "x...............", "x.......x.......", "..x...x...x...x.", {{48, m7, 36}, {44, M9, 32}}},
+    {126, SC_WATER,
+        "x...x...x...x..o", "x...x...x..ox.o.", "o.x.o.x.o.x.o.x.", "o.x.o.x.o.x.xxx.",
         "x.....x.....x...", "..x.....x.......", "x.....x...x.....", {{48, M11, 36}, {44, M7, 32}}},
-    /* 7, 8: quick, with stray hits */
-    {128, SC_SPARKS, "x..ox...x..ox...", "x..ox...x..ox.oo", "..x...x...x...x.", "..x...x...x...xx",
+    {127, SC_WATER,
+        "x...x...x...x...", "x...x...x..ox...", "o.x.o.x.o.x.o.x.", "o.x.o.x.o.x.o.xx",
+        "x.....x.....x...", "x.......x.....x.", "x.....x.....x...", {{48, m9, 36}, {53, M11, 29}}},
+    {128, SC_SPARKS,
+        "x..ox...x..ox...", "x..ox...x..ox.oo", "..x...x...x...x.", "..x...x...x...xx",
         "...x..x...x.....", "...x..x.....x...", "..x....x..x.....", {{48, m7, 36}, {49, M7, 37}}},
-    {130, SC_SPARKS, "x......o..x.....", "x......o..x..o..", "..x.....x.....x.", "..x.....x...x.x.",
+    {129, SC_SPARKS,
+        "x..ox...x...x...", "x..ox...x..ox.o.", "..x...x...x...x.", "..x...x...x.o.xo",
+        "...x..x...x.....", "...x.....x......", "..x....x..x.....", {{48, M11, 36}, {46, m7, 34}}},
+    {130, SC_SPARKS,
+        "x......o..x.....", "x......o..x..o..", "..x.....x.....x.", "..x.....x...x.x.",
         "......x......x..", "..x.........x...", "x......x..x.....", {{48, m9, 36}, {43, SUS4, 31}}},
+    {131, SC_SPARKS,
+        "x......o..x..o..", "x..o...o..x..o.o", "..x.....x.....x.", "..x...x.x...x.x.",
+        "......x.......x.", "..x......x......", "x......x..x...x.", {{48, m7, 36}, {49, M7, 37}}},
 };
+
+static void factory(int n, scene_t *c)
+{
+    const preset_t *p = &SCENES[n];
+    memset(c, 0, sizeof *c);
+    c->bpm = p->bpm; c->flags = p->flags;
+    for (int l = 0; l < 4; l++) c->bars[l] = 4;
+    for (int i = 0; i < SC_STEPS; i++) {
+        int bar = i / 16, q = i % 16;
+        const char *d[2] = {bar == 3 ? p->kick4 : p->kick, bar == 3 ? p->hats4 : p->hats};
+        for (int l = 0; l < 2; l++)
+            if (d[l][q] != '.') c->drum[2 * l + (d[l][q] == 'o')][i / 8] |= (uint8_t)(1u << i % 8);
+        if ((bar & 1 ? p->answer : p->ask)[q] == 'x') { c->step[0][i] = p->ch[bar / 2].note; c->stype[i] = p->ch[bar / 2].type; }
+        if (p->bass[q] == 'x') c->step[1][i] = p->ch[bar / 2].low;
+    }
+}
+
+static void bank_build(void)          /* the factory scenes, the saved changes over them */
+{
+    for (int n = 0; n < NSCENE; n++) factory(n, &bank[n]);
+    for (int i = 0; i < NSLOT; i++)
+        if (song.edited[i]) bank[song.edited[i] - 1] = song.slot[i];
+}
+
+static int bank_pack(void)            /* the changed ones into the save; 0: too many */
+{
+    int k = 0;
+    scene_keep();
+    memset(song.edited, 0, sizeof song.edited);
+    for (int n = 0; n < NSCENE; n++) {
+        scene_t f;
+        factory(n, &f);
+        if (!memcmp(&f, &bank[n], sizeof f)) continue;
+        if (k == NSLOT) return 0;
+        song.edited[k] = (uint8_t)(n + 1);
+        song.slot[k++] = bank[n];
+    }
+    return 1;
+}
 
 static void scenes_default(void)
 {
-    memset(song.bank, 0, sizeof song.bank);
-    for (int n = 0; n < NSCENE; n++) {
-        const preset_t *p = &SCENES[n];
-        scene_t *c = &song.bank[n];
-        c->bpm = p->bpm; c->flags = p->flags;
-        for (int l = 0; l < 4; l++) c->bars[l] = 4;
-        for (int i = 0; i < SC_STEPS; i++) {
-            int bar = i / 16, q = i % 16;
-            const char *d[2] = {bar == 3 ? p->kick4 : p->kick, bar == 3 ? p->hats4 : p->hats};
-            for (int l = 0; l < 2; l++)
-                if (d[l][q] != '.') c->drum[2 * l + (d[l][q] == 'o')][i / 8] |= (uint8_t)(1u << i % 8);
-            if ((bar & 1 ? p->answer : p->ask)[q] == 'x') { c->step[0][i] = p->ch[bar / 2].note; c->stype[i] = p->ch[bar / 2].type; }
-            if (p->bass[q] == 'x') c->step[1][i] = p->ch[bar / 2].low;
-        }
-    }
+    bank_build();                     /* song was zeroed: nothing changed yet */
     scene_load(0);
     song.bpm = bpm_to;
 }
@@ -144,8 +209,10 @@ static int song_ok(void)
     for (int i = 0; i < NSTEP; i++)
         if (song.stype[i] >= NTYPE) return 0;
     if (song.scene >= NSCENE) return 0;
-    for (int n = 0; n < NSCENE; n++) {
-        const scene_t *c = &song.bank[n];
+    for (int n = 0; n < NSLOT; n++) {
+        const scene_t *c = &song.slot[n];
+        if (song.edited[n] > NSCENE) return 0;
+        if (!song.edited[n]) continue;
         for (int l = 0; l < 4; l++) if (c->bars[l] != 1 && c->bars[l] != 2 && c->bars[l] != 4) return 0;
         if (c->bpm < 70 || c->bpm > 140) return 0;
         for (int i = 0; i < SC_STEPS; i++) if (c->stype[i] >= NTYPE) return 0;
@@ -162,6 +229,7 @@ void app_init(void)
     if (plat_store_load(OBJ_SETTINGS, &song, sizeof song) != (int)sizeof song || !song_ok())
         song_defaults();
     bpm_to = song.bpm;
+    bank_build();
     }
 
 /* ------------------------------------------------------------------ intro --- */
@@ -191,6 +259,7 @@ static void intro_end(void)
     engine_clear();
     song = kept;
     bpm_to = song.bpm;
+    bank_build();                 /* the intro's defaults went over the saved scenes */
     step_count = 0; step_left = 0.0f; playing = 1;
     intro_gain = 1.0f;
     ui.keys = plat_keys(); ui.btn = plat_buttons();    /* the key that skipped does nothing else */
@@ -357,8 +426,8 @@ static void input(void)
     }
     if (down & 1u << B_SAVE)
 {
-        scene_keep();
-        app_say(plat_store_save(OBJ_SETTINGS, &song, sizeof song) ? "SAVE FAILED" : "SAVED", "");
+        if (!bank_pack()) app_say("NOT SAVED", "8 SCENES MAX");
+        else app_say(plat_store_save(OBJ_SETTINGS, &song, sizeof song) ? "SAVE FAILED" : "SAVED", "");
     }
     if (down & 1u << B_REC) {
         if (ui.page == PG_SEQ) {
@@ -402,10 +471,10 @@ static void input(void)
     } else {
         int ds = (d[EN_SELECT] > 0) - (d[EN_SELECT] < 0), dp = (d[EN_PRESET] > 0) - (d[EN_PRESET] < 0);
         if (dp && ui.page == PG_HOME) {      /* PRESETS on HOME: the scene */
-            int n = ((scene_req >= 0 ? scene_req : song.scene) + NSCENE + dp) % NSCENE;
+            int n = clamp((scene_req >= 0 ? scene_req : song.scene) + (dp > 0 ? 1 : -1), 0, NSCENE - 1);   /* no wrap */
             scene_req = (int8_t)(n == song.scene ? -1 : n);
-            static const char *const NUM[NSCENE] = {"1", "2", "3", "4", "5", "6", "7", "8"};
-            app_say("SCENE", NUM[n]);
+            char num[3] = {(char)('0' + (n + 1) / 10), (char)('0' + (n + 1) % 10), 0};
+            app_say("SCENE", n < 9 ? num + 1 : num);
             if (!playing) { scene_go(); song.bpm = bpm_to; }
         } else if (dp) {                     /* elsewhere: the layer */
             int n = ui.page == PG_SEQ ? 4 : NL;
@@ -668,8 +737,8 @@ static void draw_page(void)
         txt(72, 22, &FONT_XS, "SCENE", SOFT);
         number(113, 22, &FONT_XS, song.scene + 1, INK);
         if (scene_req >= 0 && plat_ms() % 300u < 200u) {      /* the one coming in */
-            txt(123, 22, &FONT_XS, ">", RUST);
-            number(132, 22, &FONT_XS, scene_req + 1, RUST);
+            txt(128, 22, &FONT_XS, ">", RUST);
+            number(136, 22, &FONT_XS, scene_req + 1, RUST);
         }
         for (int i = 0; i < 6; i++) {
             int x = 1 + 40 * i, on = ui.sel == i + 1;

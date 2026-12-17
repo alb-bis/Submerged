@@ -14,7 +14,8 @@ static const uint8_t CHORD[NTYPE][4] = {   /* MemCard's list */
     {0, 3, 7, 10}, {0, 4, 7, 11}, {0, 3, 10, 14}, {0, 4, 11, 14}, {0, 4, 7, 10}, {0, 4, 10, 14}, {0, 2, 7, 12},
     {0, 5, 7, 12}, {0, 4, 7, 14}, {0, 3, 10, 17}, {0, 4, 7, 9}, {0, 3, 7, 12}, {0, 4, 7, 12}};
 
-#define NSCENE 8
+#define NSCENE 20
+#define NSLOT 8                              /* how many of them the save can keep changed */
 #define SC_STEPS 64                           /* a scene's chords and bass: 4 bars at most */
 enum { SC_WATER = 1, SC_SPARKS = 2 };         /* drums clean over a drowned mix; stray hits */
 typedef struct { uint8_t step[2][SC_STEPS], stype[SC_STEPS], drum[4][SC_STEPS / 8], bars[4], bpm, flags; } scene_t;
@@ -31,7 +32,8 @@ typedef struct {
     uint8_t shape[4];                    /* SHAPE, 0..100: sine, triangle, saw, square; hats: soft to metal */
     uint8_t dark, depth, wear, bpm, drift, mute;
     uint8_t scene, flags;                /* the one in step, stype and bars; its flags */
-    scene_t bank[NSCENE];                /* all of them; the current one's is brought up to date when it is left */
+    uint8_t edited[NSLOT];               /* the save's changed scenes: number + 1; 0: free */
+    scene_t slot[NSLOT];
 } song_t;
 static song_t song;
 
@@ -123,9 +125,11 @@ static volatile int8_t scene_req = -1;        /* comes in at the next bar line *
 
 static volatile uint8_t bpm_to = 108;         /* the scene's tempo: the current one glides to it, 1 BPM a bar */
 
+static scene_t bank[NSCENE];                 /* all of them; the current one's is brought up to date when it is left */
+
 static void scene_keep(void)                 /* the current one back into the bank */
 {
-    scene_t *c = &song.bank[song.scene];
+    scene_t *c = &bank[song.scene];
     for (int l = 0; l < 2; l++) memcpy(c->step[l], song.step[l], SC_STEPS);
     memcpy(c->stype, song.stype, SC_STEPS);
     memset(c->drum, 0, sizeof c->drum);
@@ -138,7 +142,7 @@ static void scene_keep(void)                 /* the current one back into the ba
 
 static void scene_load(int n)
 {
-    const scene_t *c = &song.bank[n];
+    const scene_t *c = &bank[n];
     for (int l = 0; l < 2; l++) memcpy(song.step[l], c->step[l], SC_STEPS);
     memcpy(song.stype, c->stype, SC_STEPS);
     for (int l = 0; l < 2; l++)
