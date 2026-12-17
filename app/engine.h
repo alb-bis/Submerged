@@ -14,6 +14,10 @@ static const uint8_t CHORD[NTYPE][4] = {   /* MemCard's list */
     {0, 3, 7, 10}, {0, 4, 7, 11}, {0, 3, 10, 14}, {0, 4, 11, 14}, {0, 4, 7, 10}, {0, 4, 10, 14}, {0, 2, 7, 12},
     {0, 5, 7, 12}, {0, 4, 7, 14}, {0, 3, 10, 17}, {0, 4, 7, 9}, {0, 3, 7, 12}, {0, 4, 7, 12}};
 
+#define NSCENE 8
+#define SC_STEPS 64                           /* a scene's chords and bass: 4 bars at most */
+typedef struct { uint8_t step[2][SC_STEPS], stype[SC_STEPS], bars[2]; } scene_t;
+
 typedef struct {
     uint32_t magic;
     uint8_t step[4][NSTEP];              /* chords, bass: the step's MIDI note; kick, hats: 1; 0: empty */
@@ -25,6 +29,8 @@ typedef struct {
     uint8_t p[NL][4];                    /* each layer's four knobs, 0..100 */
     uint8_t shape[4];                    /* SHAPE, 0..100: sine, triangle, saw, square; hats: soft to metal */
     uint8_t dark, depth, wear, bpm, drift, mute;
+    uint8_t scene;                       /* the one in step[0..1], stype and bars[0..1] */
+    scene_t bank[NSCENE];                /* all of them; the current one's is brought up to date when it is left */
 } song_t;
 static song_t song;
 
@@ -112,8 +118,34 @@ static void ghost_start(int note, int type)
     gv.t = 0.0f; gv.len = SR * 2.0f; gv.on = 1;
 }
 
+static volatile int8_t scene_req = -1;        /* comes in at the next bar line */
+
+static void scene_keep(void)                 /* the current one back into the bank */
+{
+    scene_t *c = &song.bank[song.scene];
+    for (int l = 0; l < 2; l++) { memcpy(c->step[l], song.step[l], SC_STEPS); c->bars[l] = song.bars[l]; }
+    memcpy(c->stype, song.stype, SC_STEPS);
+}
+
+static void scene_load(int n)
+{
+    const scene_t *c = &song.bank[n];
+    for (int l = 0; l < 2; l++) { memcpy(song.step[l], c->step[l], SC_STEPS); song.bars[l] = c->bars[l]; }
+    memcpy(song.stype, c->stype, SC_STEPS);
+    song.scene = (uint8_t)n;
+}
+
+static void scene_go(void)
+{
+    if (scene_req < 0) return;
+    scene_keep();
+    scene_load(scene_req);
+    scene_req = -1;
+}
+
 static void on_step(uint32_t s)
 {
+    if (s % 16u == 0) scene_go();
     now_step = s;
     if (count_in && !--count_in && rec_armed) {
         int l, i;

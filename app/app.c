@@ -9,16 +9,19 @@
 #define RUST RGB(168, 85, 63)
 #define GROUND RGB(10, 13, 15)
 #define DIM2 RGB(70, 78, 82)
-#define SONG_MAGIC 0x53425236u           /* "SBR5" */
+#define SONG_MAGIC 0x53425237u           /* "SBR5" */
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
 enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_TIDE };
 enum { REC_OFF, REC_ARM, REC_ON };
 
+_Static_assert(sizeof(song_t) <= 3840, "the save must fit a flash sector");
+
 static struct {
     uint8_t page, layer, fx_to, rec, bar, redraw, sel, cursor, type, zoom;
     uint32_t zoom_until;
+    uint8_t sel_tap;
     int8_t oct, held;                   /* held: SEQ's step under a finger, -1: none */
     uint8_t held_old, note[2];         /* did it have a note, was it turned; the last chord and bass note */
     uint32_t keys, btn, fx_lat[NT], fx_held, fx_before, fx_t[NFX], msg_until, rec_t;
@@ -69,6 +72,43 @@ static uint8_t took;
 
 static const char *const TN[NTYPE] = {"m7", "M7", "m9", "M9", "7", "9", "sus2", "sus4", "add9", "m11", "6", "m", "maj"};
 
+/* the factory scenes, around C: chords and bass as {step, note, type} and {step, note}; a note of 0 ends */
+typedef struct { uint8_t bars; struct { uint8_t at, note, type; } ch[9]; struct { uint8_t at, note; } bs[13]; } preset_t;
+enum { m7, M7, m9, M9, C7, C9, SUS2, SUS4, ADD9, M11 };
+static const preset_t SCENES[NSCENE] = {
+    /* 1 Cm7, the Bb answering */
+    {2, {{6, 48, m7}, {22, 48, m7}, {27, 46, m7}}, {{2, 36}, {11, 36}, {18, 34}}},
+    /* 2 still water: one Cm9 */
+    {2, {{6, 48, m9}, {14, 48, m9}, {22, 48, m9}}, {{2, 36}, {18, 36}, {26, 36}}},
+    /* 3 down to Ab */
+    {4, {{6, 48, m9}, {22, 48, m9}, {38, 44, M7}, {54, 44, M9}}, {{2, 36}, {11, 36}, {18, 36}, {34, 32}, {43, 32}, {50, 32}}},
+    /* 4 Cm9 and Fm9 */
+    {4, {{3, 48, m9}, {19, 48, m9}, {35, 53, m9}, {51, 53, m9}, {59, 53, m9}},
+        {{0, 36}, {10, 36}, {16, 36}, {32, 41}, {42, 41}, {48, 41}, {58, 39}}},
+    /* 5 open and rising: Abmaj9, then G suspended */
+    {4, {{6, 48, m7}, {22, 51, M7}, {38, 44, M9}, {54, 43, SUS4}}, {{2, 36}, {18, 39}, {34, 32}, {50, 31}, {60, 31}}},
+    /* 6 pushed: the stabs off the beat */
+    {4, {{3, 48, M11}, {10, 48, M11}, {19, 48, M11}, {35, 53, M11}, {42, 53, M11}, {51, 43, m7}, {58, 43, m7}},
+        {{2, 36}, {7, 36}, {14, 36}, {34, 41}, {39, 41}, {50, 31}, {55, 31}, {62, 34}}},
+    /* 7 tense: C against Db */
+    {2, {{6, 48, m7}, {11, 48, m7}, {22, 49, M7}, {27, 49, M7}}, {{2, 36}, {8, 36}, {18, 37}, {24, 37}}},
+    /* 8 the deep one: one chord a bar, held back */
+    {4, {{10, 48, m9}, {26, 44, M9}, {42, 41, m9}, {58, 43, SUS4}}, {{0, 36}, {16, 32}, {32, 29}, {48, 31}}},
+};
+
+static void scenes_default(void)
+{
+    memset(song.bank, 0, sizeof song.bank);
+    for (int n = 0; n < NSCENE; n++) {
+        const preset_t *p = &SCENES[n];
+        scene_t *c = &song.bank[n];
+        c->bars[0] = c->bars[1] = p->bars;
+        for (int i = 0; i < 9 && p->ch[i].note; i++) { c->step[0][p->ch[i].at] = p->ch[i].note; c->stype[p->ch[i].at] = p->ch[i].type; }
+        for (int i = 0; i < 13 && p->bs[i].note; i++) c->step[1][p->bs[i].at] = p->bs[i].note;
+    }
+    scene_load(0);
+}
+
 static void song_defaults(void)
 {
     static const uint8_t P[NL][4] = {{45, 40, 50, 70}, {30, 45, 30, 70}, {30, 45, 35, 75}, {55, 35, 40, 45},
@@ -79,11 +119,10 @@ static void song_defaults(void)
     static const uint8_t SH[4] = {66, 0, 0, 20};
     memcpy(song.shape, SH, sizeof SH);
     for (int l = 0; l < 4; l++) song.bars[l] = 1;
-    song.bars[L_CHORDS] = 2; song.bars[L_BASS] = 2;
-    song.step[L_CHORDS][6] = song.step[L_CHORDS][22] = 48; song.step[L_CHORDS][27] = 46;
-    song.step[L_BASS][2] = song.step[L_BASS][11] = 36; song.step[L_BASS][18] = 34;
     for (int i = 0; i < 16; i += 4) song.step[L_KICK][i] = 1;
     for (int i = 2; i < 16; i += 4) song.step[L_HATS][i] = 1;
+    scenes_default();
+    scene_req = -1;
     song.loop_bars = 2; song.ttime = 2; song.murk = 50; song.tail = 60;
     song.dark = 35; song.depth = 55; song.wear = 0; song.bpm = 108; song.drift = 0;
 }
@@ -92,6 +131,13 @@ static int song_ok(void)
 {
     for (int i = 0; i < NSTEP; i++)
         if (song.stype[i] >= NTYPE) return 0;
+    if (song.scene >= NSCENE) return 0;
+    for (int n = 0; n < NSCENE; n++) {
+        const scene_t *c = &song.bank[n];
+        if (c->bars[0] != 1 && c->bars[0] != 2 && c->bars[0] != 4) return 0;
+        if (c->bars[1] != 1 && c->bars[1] != 2 && c->bars[1] != 4) return 0;
+        for (int i = 0; i < SC_STEPS; i++) if (c->stype[i] >= NTYPE) return 0;
+    }
     if (song.ttime > 4 || (song.loop_bars != 2 && song.loop_bars != 4 && song.loop_bars != 8 && song.loop_bars != 16)) return 0;
     if (song.magic != SONG_MAGIC || song.bpm < 70 || song.bpm > 140) return 0;
     for (int l = 0; l < 4; l++)
@@ -278,6 +324,11 @@ static void input(void)
         page(PG_HOME);
         ui.sel = 0;
     }
+    /* SEL tapped alone on HOME: the layer pages */
+    if (down & 1u << B_SEL) ui.sel_tap = ui.page == PG_HOME;
+    if ((down & ~(1u << B_SEL)) || kdown) ui.sel_tap = 0;
+    for (int e = 0; e < NE; e++) if (d[e]) ui.sel_tap = 0;
+    if (ui.sel_tap && !(btn >> B_SEL & 1u)) { ui.sel_tap = 0; page(PG_LAYER); ui.bar = 0; ui.held = -1; }
     if (down & 1u << B_LFO) {           /* TIDE: the page; again there: down, or back up */
         if (ui.page != PG_TIDE) page(PG_TIDE);
         else tide_dir = (int8_t)(tide_dir > 0 || (!tide_dir && tide > 0.5f) ? -1 : 1);
@@ -289,7 +340,10 @@ static void input(void)
         ui.bar = 0; ui.held = -1;
     }
     if (down & 1u << B_SAVE)
+{
+        scene_keep();
         app_say(plat_store_save(OBJ_SETTINGS, &song, sizeof song) ? "SAVE FAILED" : "SAVED", "");
+    }
     if (down & 1u << B_REC) {
         if (ui.page == PG_SEQ) {
             memset(song.step[ui.layer], 0, NSTEP);
@@ -309,7 +363,8 @@ static void input(void)
     if (oct) {
         if (ui.page == PG_SEQ) {             /* OCT: the rhythm's length */
             int b = song.bars[ui.layer];
-            b = oct > 0 ? (b < 8 ? b * 2 : 8) : (b > 1 ? b / 2 : 1);
+            int top = ui.layer < 2 ? SC_STEPS / 16 : 8;    /* chords, bass: a scene holds 4 bars */
+            b = oct > 0 ? (b < top ? b * 2 : top) : (b > 1 ? b / 2 : 1);
             song.bars[ui.layer] = (uint8_t)b;
             if (ui.bar >= b) ui.bar = 0;
         } else {
@@ -330,10 +385,15 @@ static void input(void)
                     fx_am[i][k] = (uint8_t)clamp((int32_t)fx_am[i][k] + 2 * d[EN_K1 + k], 0, 100);
     } else {
         int ds = (d[EN_SELECT] > 0) - (d[EN_SELECT] < 0), dp = (d[EN_PRESET] > 0) - (d[EN_PRESET] < 0);
-        if (dp) {                            /* PRESETS: the layer; from HOME it opens its page */
+        if (dp && ui.page == PG_HOME) {      /* PRESETS on HOME: the scene */
+            int n = ((scene_req >= 0 ? scene_req : song.scene) + NSCENE + dp) % NSCENE;
+            scene_req = (int8_t)(n == song.scene ? -1 : n);
+            static const char *const NUM[NSCENE] = {"1", "2", "3", "4", "5", "6", "7", "8"};
+            app_say("SCENE", NUM[n]);
+            if (!playing) scene_go();
+        } else if (dp) {                     /* elsewhere: the layer */
             int n = ui.page == PG_SEQ ? 4 : NL;
-            if (ui.page == PG_HOME) page(PG_LAYER);
-            else ui.layer = (uint8_t)((ui.layer + n + dp) % n);
+            ui.layer = (uint8_t)((ui.layer + n + dp) % n);
             ui.bar = 0; ui.held = -1;
         }
         if (ui.page == PG_TIDE) {
@@ -588,6 +648,12 @@ static void draw_page(void)
             int mute = song.mute >> l & 1u;
             txt(8, 22 + 33 * l, &FONT_XS, LNAME[l], mute ? DIM : SOFT);
             wave(l, 44 + 33 * l, 11, mute ? DIM : LCOL[l], t);
+        }
+        txt(72, 22, &FONT_XS, "SCENE", SOFT);
+        number(113, 22, &FONT_XS, song.scene + 1, INK);
+        if (scene_req >= 0 && plat_ms() % 300u < 200u) {      /* the one coming in */
+            txt(123, 22, &FONT_XS, ">", RUST);
+            number(132, 22, &FONT_XS, scene_req + 1, RUST);
         }
         for (int i = 0; i < 6; i++) {
             int x = 1 + 40 * i, on = ui.sel == i + 1;
