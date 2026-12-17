@@ -577,8 +577,18 @@ static void draw_page(void)
         }
         for (int i = 0; i < 5; i++) {
             int x = 1 + 48 * i, on = ui.sel == i + 1;
-            if (on) box(x, 188, 46, 14, INK);
-            txt(x + (46 - text_w(&FONT_XS, GNAME[i])) / 2, 188, &FONT_XS, GNAME[i], on ? C_BLACK : SOFT);
+            int tx = x + (46 - text_w(&FONT_XS, GNAME[i])) / 2;
+            if (!on) { txt(tx, 188, &FONT_XS, GNAME[i], SOFT); continue; }
+            /* the one selected fills from the left as far as its value; a letter turns dark once it is under */
+            int fill = 46 * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100);
+            box(x, 188, 46, 1, INK); box(x, 201, 46, 1, INK); box(x, 188, 1, 14, INK); box(x + 45, 188, 1, 14, INK);
+            box(x, 188, fill, 14, INK);
+            for (const char *p = GNAME[i]; *p; p++) {
+                char ch[2] = {*p, 0};
+                int w = text_w(&FONT_XS, ch);
+                txt(tx, 188, &FONT_XS, ch, tx + w / 2 < x + fill ? C_BLACK : INK);
+                tx += w;
+            }
         }
         if (ui.sel) {                        /* the value of the one selected, by the title's right */
             txt(150, 22, &FONT_XS, GNAME[ui.sel - 1], INK);

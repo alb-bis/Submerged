@@ -1,6 +1,6 @@
 # Submerged
 
-Version **0.0.7** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
+Version **0.0.8** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
 
 Status: early draft. It runs in the fm1-base simulator; **not yet tried on a real FM-1**.
 
@@ -15,7 +15,7 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 | Power on | Seven-second intro; any key skips it. The loop is already playing when it ends |
 | HOME, on HOME | GHOST on and off (off at power-on): the chords of the two bars before come back reversed, an octave down |
 | PLAY | Start and stop |
-| HOME | The five layers. K1-K4: SHAPE of CHORDS, BASS, KICK, HATS (sine, triangle, saw, square; hats: soft to metal). SELECT picks DARK, DEPTH, WEAR, BPM or DRIFT, ALGORITHM changes it |
+| HOME | The five layers. K1-K4: SHAPE of CHORDS, BASS, KICK, HATS (sine, triangle, saw, square; hats: soft to metal). SELECT picks DARK, DEPTH, WEAR, BPM or DRIFT, ALGORITHM changes it: the box fills with the value |
 | HOME, black keys | Eleven small sounds: drop, sonar, bubbles, swell, chime, creak, buoy, clicks, thud, whale, radio |
 | PRESETS | Open a layer page and move between layers |
 | Layer page | Keys play. K1-K4 shape the sound, ALGORITHM: SHAPE. ARP mutes. OCT: octave |
