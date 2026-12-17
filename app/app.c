@@ -769,8 +769,8 @@ static void draw_fx(void)
     static const char *const TO[NT + 1] = {"CHORDS", "BASS", "KICK", "HATS", "ALL"};
     static const char *const KEY[12] = {"F", "F#", "G", "Ab", "A", "Bb", "B", "C", "C#", "D", "Eb", "E"};
     static const char *const NAME[NFX] = {"CHORUS", "FLANGER", "DRONE", "DRIVE", "CRUSH", "REVERB", "DELAY",
-        "LOWPASS", "HIPASS", "GATE 8", "ERODE", "DUCK", "TREMOLO", "BREATHE", "VIBRATO", "HALFTAPE", "SWEEP",
-        "FREEZE", "THROW", "ABYSS", "ROLL 8", "ROLL 16", "REVERSE", "TAPESTP", "GATE 3", "MUTE"};
+        "LOWPASS", "HIPASS", "GATE 8", "ERODE", "DUCK", "TREMOLO", "AUTOPAN", "VIBRATO", "HALFTAPE", "SWEEP",
+        "BREATHE", "THROW", "ABYSS", "ROLL 8", "ROLL 16", "REVERSE", "TAPESTP", "GATE 3", "MUTE"};
     static const char *const AM[NAM] = {"RUNAWAY", "RISE", "ORBIT", "SWELL"};
     uint16_t col = ui.fx_to < NT ? LCOL[ui.fx_to] : INK;
     uint32_t on = fx_shown();

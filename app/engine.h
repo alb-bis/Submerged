@@ -533,9 +533,8 @@ static void engine_frame(float *outl, float *outr)
     echo_d += fm_clampf(3.0f * spb - echo_d, -0.02f, 0.02f);   /* a tempo change bends it, no clicks */
     int d = (int)echo_d; if (d > ECHO_N - 1) d = ECHO_N - 1;
     float back = (float)echo_b[(echo_w - d) & (ECHO_N - 1)] * (1.0f / 16000.0f);
-    int freeze = 0, abyss = 0;
+    int abyss = 0;
     for (int i = 0; i < NT; i++) {
-        freeze |= fx_mask[i] >> FX_FREEZE & 1u;
         abyss |= fx_mask[i] >> FX_ABYSS & 1u;
     }
     echo_lp += 0.3f * (back - echo_lp);
@@ -546,13 +545,13 @@ static void engine_frame(float *outl, float *outr)
     float wet = back * deep(depth, 0.08f, 0.73f, 1.4f);
 
     /* the plate, dark and long */
-    float in = (send_r * 0.35f + wet * 0.3f) * (freeze ? 0.0f : 1.0f);
-    float g = freeze ? 0.998f : abyss ? 0.95f : deep(depth, 0.66f, 0.837f, 0.95f), rv = 0.0f;
+    float in = (send_r * 0.35f + wet * 0.3f);
+    float g = abyss ? 0.95f : deep(depth, 0.66f, 0.837f, 0.95f), rv = 0.0f;
     float over = fm_maxf(depth - 0.55f, 0.0f);
-    in += (l + r) * 1.3f * over * over * (freeze ? 0.0f : 1.0f);
+    in += (l + r) * 1.3f * over * over;
     for (int k = 0; k < 4; k++) {
         float y = cmb[k][ci[k]];
-        cmb_lp[k] = flush(cmb_lp[k] + (freeze ? 0.9f : 0.35f) * (y - cmb_lp[k]));
+        cmb_lp[k] = flush(cmb_lp[k] + 0.35f * (y - cmb_lp[k]));
         cmb[k][ci[k]] = in + cmb_lp[k] * g;
         if (++ci[k] >= CL[k]) ci[k] = 0;
         rv += y;

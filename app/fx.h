@@ -6,7 +6,7 @@
 
 enum { T_CHORDS, T_BASS, T_KICK, T_HATS, NT };
 enum { FX_CHORUS, FX_FLANGER, FX_DRONE, FX_DRIVE, FX_CRUSH, FX_REVERB, FX_DELAY, FX_LOWPASS, FX_HIPASS,
-       FX_GATE8, FX_ERODE, FX_PUMP, FX_TREMOLO, FX_BREATHE, FX_VIBRATO, FX_HALF, FX_SWEEP, FX_FREEZE, FX_THROW,
+       FX_GATE8, FX_ERODE, FX_PUMP, FX_TREMOLO, FX_AUTOPAN, FX_VIBRATO, FX_HALF, FX_SWEEP, FX_BREATHE, FX_THROW,
        FX_ABYSS, FX_ROLL8, FX_ROLL16, FX_REVERSE, FX_TAPESTOP, FX_GATE3, FX_MUTE, NFX };
 enum { AM_RUNAWAY, AM_RISE, AM_ORBIT, AM_SWELL, NAM };     /* K1-K4 */
 enum { BC_CHORUS, BC_REVERB, BC_DELAY, BC_DRIVE };        /* the layers' own sound, fixed (the keys add to it) */
@@ -100,7 +100,7 @@ static void fx_process(int i, float *l, float *r, float t16, float spb)
 
     float active = fx_dr[i];
     for (int e = 0; e < NFX; e++)
-        if (e != FX_REVERB && e != FX_DELAY && e != FX_FREEZE && e != FX_THROW && e != FX_ABYSS) active += g[e];
+        if (e != FX_REVERB && e != FX_DELAY && e != FX_THROW && e != FX_ABYSS) active += g[e];
     float chorus = (float)FX_BASE[i][BC_CHORUS] * 0.01f;
     chorus += (1.0f - chorus) * g[FX_CHORUS];
     if (active + chorus < 0.001f) {
@@ -204,7 +204,9 @@ static void fx_process(int i, float *l, float *r, float t16, float spb)
     }
     wrap1(&s->trem, 6.0f / SR);
     gate *= 1.0f - g[FX_TREMOLO] * (0.45f + 0.45f * fm_sin_turns(s->trem));
-    x[0] *= gate; x[1] *= gate;
+    y = g[FX_AUTOPAN] * 0.9f * fm_sin_turns(FRAC(t16 * 0.25f));
+    x[0] *= gate * (1.0f + y);
+    x[1] *= gate * (1.0f - y);
     if (g[FX_BREATHE] > 0.001f) {          /* the sound goes under and comes up again, every two bars */
         float w = 0.5f - 0.5f * fm_sin_turns(fx_pos2 + 0.25f);
         for (int c = 0; c < 2; c++) {
