@@ -245,6 +245,17 @@ static void glows(void)               /* a halo round each lamp head, hidden by 
 
 static uint16_t tint(int r, int g, int b, float a) { return RGB((int)((float)r * a), (int)((float)g * a), (int)((float)b * a)); }
 
+static void title(int y, int dx, int dy, int oy, uint16_t c)
+{
+    const char *s = "SUBMERGED";
+    int x = 12 + dx, sp = (216 - text_w(&JOST_L, s)) / 8;
+    for (; *s; s++) {
+        char ch[2] = {*s, 0};
+        cv_text(x, y + dy - oy, &JOST_L, ch, c);
+        x += text_w(&JOST_L, ch) + sp;
+    }
+}
+
 static void intro_draw(uint32_t ms)
 {
     static const uint8_t B[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
@@ -312,17 +323,31 @@ static void intro_draw(uint32_t ms)
                 }
         int oy = band * 120;
         if (name > 0.02f) {                     /* the title, letters wide apart */
-            const char *s = "SUBMERGED";
-            int x = 12, sp = (216 - text_w(&JOST_L, s)) / 8;
-            for (; *s; s++) {
-                char ch[2] = {*s, 0};
-                cv_text(x, 34 - oy, &JOST_L, ch, tint(220, 224, 230, name));
-                x += text_w(&JOST_L, ch) + sp;
+#ifndef TITLE_FX
+#define TITLE_FX 0
+#endif
+            static const int8_t RING[8][2] = {{-2, 0}, {2, 0}, {0, -2}, {0, 2}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+            if (TITLE_FX == 1) {                /* shadow: three steps down into the blue */
+                title(36, 3, 6, oy, tint(16, 34, 54, name));
+                title(36, 2, 4, oy, tint(30, 62, 90, name));
+                title(36, 1, 2, oy, tint(52, 100, 132, name));
             }
+            if (TITLE_FX == 2 || TITLE_FX == 4)     /* halo */
+                for (int k = 0; k < 8; k++)
+                    title(36, RING[k][0] * (k < 4 ? 2 : 2), RING[k][1] * (k < 4 ? 2 : 2), oy, tint(14, 36, 56, name));
+            if (TITLE_FX == 2 || TITLE_FX == 4)
+                for (int k = 0; k < 8; k++)
+                    title(36, RING[k][0], RING[k][1], oy, tint(36, 78, 108, name));
+            title(36, 0, 0, oy, tint(220, 224, 230, name));
+            if (TITLE_FX >= 3) {                /* half under water: the lower part cut into ripples */
+                for (int y = 54; y < 70; y += 3)
+                    cv_rect(0, y - oy, 240, y > 61 ? 2 : 1, C_BLACK);
+            }
+            cv_text((240 - text_w(&JOST_XS, "ver. 0.2")) / 2, 74 - oy, &JOST_XS, "ver. 0.2", tint(150, 165, 180, name));
         }
         if (sign > 0.02f) {
             const char *s = "by alb:bis";
-            cv_text((240 - text_w(&JOST_S, s)) / 2, 80 - oy, &JOST_S, s, tint(115, 140, 155, sign));
+            cv_text((240 - text_w(&JOST_S, s)) / 2, 96 - oy, &JOST_S, s, tint(115, 140, 155, sign));
         }
         cv_blit(0, (uint32_t)oy);
     }
