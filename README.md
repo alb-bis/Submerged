@@ -1,6 +1,6 @@
 # Submerged
 
-Version **0.0.8** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
+Version **0.0.9** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
 
 Status: early draft. It runs in the fm1-base simulator; **not yet tried on a real FM-1**.
 
@@ -21,8 +21,7 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 | Layer page | Keys play. K1-K4 shape the sound, ALGORITHM: SHAPE. ARP mutes. OCT: octave |
 | REC | As MemCard's: one bar counted in, then what you play goes into a loop over the sequence; again stops. Dashes under the header show the loop. SEL + REC: 2, 4, 8 or 16 bars. SEL + ARP: undo the last take, once more clear the loop |
 | LFO | TIDE. K1: depth by hand, K2: bars to sink or rise, K3: MURK, K4: TAIL. LFO again: sink, or rise |
-| SEQ on CHORDS, BASS | Chord steps: 8 of two bars each, shared by both. Black keys pick the step, white keys (C minor) its chord, SELECT the type (m7, m9, sus2, sus4, 5), REC clears. SEQ again: rhythm |
-| SEQ, rhythm | White keys: 16 steps. SELECT: bar. OCT: length (1, 2, 4 bars). REC: clear the rhythm |
+| SEQ | One page, 16 steps a bar, each with its note. White keys set and take steps. A step held: ALGORITHM its note, SELECT its type (chords). SELECT: bar. OCT: length (1, 2, 4, 8 bars). REC: clear |
 | FX | 26 effects and CLEAR. Tap latches, hold is momentary. SELECT: CHORDS, BASS, KICK, HATS, ALL. K1-K4: chorus, reverb, delay, drive |
 | SAVE | Keep patterns and sounds over power-off |
 

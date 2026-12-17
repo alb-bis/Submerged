@@ -270,8 +270,9 @@ static void intro_draw(uint32_t ms)
 {
     static const uint8_t B[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
     float t = (float)ms * 0.001f;
-    float in = 1 - ease((t - 3.8f) / 1.6f), words = 1 - ease((t - 6.6f) / 0.4f);
-    float name = ease((t - 1.8f) / 1.2f) * words, sign = ease((t - 5.2f) / 0.6f) * words;
+    float in = t < 4.4f, words = 1 - ease((t - 6.6f) / 0.4f);
+    float name = ease((t - 4.4f) / 0.6f) * words, sign = ease((t - 5.3f) / 0.6f) * words;
+    int water = 240 - (int)(256.0f * ease((t - 3.4f) / 1.0f));    /* the sea comes up over the scene */
     int gain = (int)(in * 256.0f);
     travel = 5.2f * t + 2.0f;
     cam = (v3){-0.9f + 0.15f * fm_sinf(t * 0.4f), 4.9f, -12.6f + 0.2f * t};
@@ -321,15 +322,17 @@ static void intro_draw(uint32_t ms)
                 for (int x = 0; x < 240; x++) {
                     const uint8_t *p = ipx[y / 2][x / 2];
                     int d = (B[y / 2 & 3][x / 2 & 3] - 8) / 2;
+                    int under = y - (water + (int)(4.0f * fm_sin_turns(FRAC((float)x * 0.011f + t * 0.9f))));
+                    if (under >= 0) {                 /* a pale edge, then dark */
+                        if (under < 10) cv_pset(x, y, RGB(40 - under * 4, 70 - under * 7, 92 - under * 9));
+                        continue;
+                    }
                     int r = clamp((p[0] * gain >> 8) + d, 0, 255) & 0xF8, g = clamp((p[1] * gain >> 8) + d, 0, 255) & 0xF8,
                         b = clamp((p[2] * gain >> 8) + d, 0, 255) & 0xF8;
                     if (r | g | b) cv_pset(x, y, RGB(r, g, b));
                 }
         int oy = band * 120;
         if (name > 0.02f) {
-            if (gain > 64)               /* a dark edge while the lamps pass behind */
-                for (int j = -2; j <= 2; j += 2)
-                    for (int i = -2; i <= 2; i += 2) text(38 + j, "SUBMERGED", 4, C_BLACK, i, oy);
             text(38, "SUBMERGED", 4, tint(220, 224, 230, name), 0, oy);
         }
         if (sign > 0.02f) text(74, "by alb:bis", 2, tint(115, 140, 155, sign), 0, oy);

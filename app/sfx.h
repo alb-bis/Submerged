@@ -96,5 +96,5 @@ static float sfx_render(void)
     float s = 0.0f;
     for (int i = 0; i < SFX_V; i++)
         if (sfx[i].on) s += sfx_one(&sfx[i]);
-    return s * 0.09f;                    /* well under the loop */
+    return s * 0.38f;                    /* over the kick: they have to be heard */
 }
