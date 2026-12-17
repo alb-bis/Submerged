@@ -45,6 +45,7 @@ static volatile uint8_t playing;
 static volatile int16_t hit_req[4] = {-1, -1, -1, -1};
 static volatile uint8_t ghost, ghost_now, hit_type, rec_armed;
 static uint8_t last_n = 48, last_t;
+static volatile uint8_t prog;            /* where the progression is (PDEG) */
 static volatile int8_t follow;                /* semitones the sequence's bass and chords move: the last chord played */
 static volatile int8_t chord_oct;             /* OCT: the sequenced chords an octave down or up, with the keys */
 static volatile float tide;               /* 0: the surface, 1: the bottom */
@@ -179,6 +180,36 @@ static void answer_make(uint32_t s)
     ans_quiet = ans_at[n - 1] + 32u;
     call_c = 0;
 }
+/* The progression: each time the chords' loop is done (four bars at least) the sequence moves to a neighbour of the
+ * same minor key, one that shares notes with where it is, and often home. Chords and bass move by scale degrees, so
+ * whatever was written stays in the key */
+enum { P_I, P_III, P_IV, P_V, P_VI, P_VII, NPROG };
+static const int8_t PDEG[NPROG] = {0, 2, 3, 4, -2, -1};
+static void prog_next(void)
+{
+    static const uint8_t TO[NPROG][4] = {
+        {P_VI, P_IV, P_III, P_V}, {P_I, P_VI, P_V, P_I}, {P_I, P_VI, P_I, P_VI},
+        {P_I, P_III, P_VII, P_I}, {P_I, P_IV, P_III, P_I}, {P_I, P_V, P_I, P_V}};
+    prog = TO[prog][(int)((noise() + 1.0f) * 2.0f) & 3];
+}
+/* a written note (in C) where the progression is now; *type: its chord, made to fit the degree */
+static int prog_note(int note, int *type)
+{
+    if (!prog) return note;
+    int g = to_deg(note - 48) + PDEG[prog], m = (g + 70) % 7;
+    if (m == 1) { g++; m = 2; }                              /* never the diminished second */
+    if (type) {
+        static const uint8_t SIZE[13] = {1, 1, 2, 2, 1, 2, 3, 4, 2, 2, 1, 0, 0};   /* triad, 7th, 9th, sus2, sus4 */
+        int z = SIZE[*type];
+        int major = m == 2 || m == 5, dom = m == 6;
+        if (z == 3 || z == 4) *type = m == 0 || m == 3 ? *type : dom || m == 4 ? 7 : 6;
+        else if (major) *type = z == 0 ? 12 : z == 1 ? 1 : 3;
+        else if (dom) *type = z == 0 ? 12 : z == 1 ? 4 : 5;
+        else *type = z == 0 ? 11 : z == 1 || m == 4 ? 0 : 2;  /* the fifth takes no ninth */
+    }
+    return 48 + of_deg(g);
+}
+
 static void answer_note(int note, int type)                /* the ghost's voice, forwards: a soft stab */
 {
     const uint8_t *IV = CHORD[type];
@@ -218,6 +249,7 @@ static void scene_load(int n)
     memcpy(song.bars, c->bars, 4);
     song.flags = c->flags;
     bpm_to = c->bpm;
+    prog = 0;                                 /* a new scene starts at home */
     song.p[L_HISS][3] = 0;                   /* each scene begins without HISS */
     song.scene = (uint8_t)n;
 }
@@ -237,6 +269,8 @@ static void on_step(uint32_t s)
         if (song.bpm != bpm_to) song.bpm = (uint8_t)(song.bpm + (bpm_to > song.bpm ? 1 : -1));
     }
     now_step = s;
+    uint32_t cyc = 16u * (song.bars[L_CHORDS] > 4 ? song.bars[L_CHORDS] : 4);
+    if (s && s % cyc == 0) prog_next();
     if (count_in && !--count_in && rec_armed) {
         int l, i;
         for (l = 0; l < 4; l++) { for (i = 0; i < NLOOP && !song.loop[l][i]; i++) {} if (i < NLOOP) break; }
@@ -259,8 +293,11 @@ static void on_step(uint32_t s)
         uint32_t at = loop_at(s);
         if (song.loop[l][at])                            /* the take goes over the sequence */
             trigger(l, song.loop[l][at], song.ltype[at]);
-        else if (song.step[l][i])
-            trigger(l, song.step[l][i] + (l < 2 ? follow : 0) + (l == L_CHORDS ? 12 * chord_oct : 0), l == L_CHORDS ? song.stype[i] : 0);
+        else if (song.step[l][i]) {
+            int ty = l == L_CHORDS ? song.stype[i] : 0, nt = song.step[l][i];
+            if (l < 2) nt = prog_note(nt, l == L_CHORDS ? &ty : 0) + follow;
+            trigger(l, nt + (l == L_CHORDS ? 12 * chord_oct : 0), ty);
+        }
         else if (l == L_HATS && song.flags & SC_SPARKS && fm_fabsf(noise()) < 0.16f)
             trigger(l, 2, 0);                            /* a stray hit */
     }
@@ -534,7 +571,7 @@ static void engine_clear(void)
     hs_pos = (float)HAT_N;
     dub_clear();
     gv.on = 0;
-    call_c = ans_c = 0; ans_quiet = 0;
+    call_c = ans_c = 0; ans_quiet = 0; prog = 0;
     memset(mem_n, 0, sizeof mem_n); memset(old_n, 0, sizeof old_n);
     for (int i = 0; i < SFX_V; i++) sfx[i].on = 0;
     for (int i = 0; i < ECHO_N; i++) echo_b[i] = 0;

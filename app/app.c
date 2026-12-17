@@ -366,7 +366,7 @@ static void play_key(int k)
         call_at[call_c] = step_count - (step_left > spb * 0.5f ? 1u : 0u);
         call_c++;
     }
-    if (l == L_CHORDS) follow = (int8_t)((note - 48 + 126) % 12 - 6);   /* from C, the shortest way */
+    if (l == L_CHORDS) { follow = (int8_t)((note - 48 + 126) % 12 - 6); prog = 0; }   /* from C, the shortest way; the player leads */
     hit_type = ui.type;
     hit_req[l] = (int16_t)note;
     if (ui.rec == REC_ON && playing) {
