@@ -115,7 +115,7 @@ static void on_step(uint32_t s)
     now_step = s;
     if (count_in && !--count_in && rec_armed) {
         int l, i;
-        for (l = 0; l < 4; l++) { for (i = 0; i < NLOOP && !song.loop[l][i]; i++) ; if (i < NLOOP) break; }
+        for (l = 0; l < 4; l++) { for (i = 0; i < NLOOP && !song.loop[l][i]; i++) {} if (i < NLOOP) break; }
         if (l == 4) song.loop_org = (uint8_t)s;       /* a first take starts where it starts */
     }
     int p = prog_at(s);

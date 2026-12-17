@@ -149,12 +149,12 @@ static void wheel(float x, float z, float side)
     static const float tyre[3] = {0.05f, 0.05f, 0.06f}, hub[3] = {0.35f, 0.36f, 0.4f};
     for (int i = 0; i < 9; i++) {
         float a = i * 6.2832f / 9 + travel / 0.34f, b = (i + 1) * 6.2832f / 9 + travel / 0.34f;
-        v3 p = {x, 0.34f + 0.34f * sinf(a), z + 0.34f * cosf(a)}, q = {x, 0.34f + 0.34f * sinf(b), z + 0.34f * cosf(b)};
+        v3 p = {x, 0.34f + 0.34f * sinf(a), z + 0.34f * sinf(a + 1.5708f)}, q = {x, 0.34f + 0.34f * sinf(b), z + 0.34f * sinf(b + 1.5708f)};
         v3 p2 = p, q2 = q; p2.x = q2.x = x - side * 0.24f;
         quad(p, q, q2, p2, tyre, 0, 0);
         tri((v3){x, 0.34f, z}, p, q, tyre, 0, 0);
-        tri((v3){x + side * 0.01f, 0.34f, z}, (v3){x + side * 0.01f, 0.34f + 0.2f * sinf(a), z + 0.2f * cosf(a)},
-            (v3){x + side * 0.01f, 0.34f + 0.2f * sinf(b), z + 0.2f * cosf(b)}, hub, i % 3 == 0, 0);
+        tri((v3){x + side * 0.01f, 0.34f, z}, (v3){x + side * 0.01f, 0.34f + 0.2f * sinf(a), z + 0.2f * sinf(a + 1.5708f)},
+            (v3){x + side * 0.01f, 0.34f + 0.2f * sinf(b), z + 0.2f * sinf(b + 1.5708f)}, hub, i % 3 == 0, 0);
     }
 }
 
