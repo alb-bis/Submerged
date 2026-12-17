@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* Submerged FX page, from MemCard's: 26 effects and 4 amounts, separately for each layer. Runs at 22050 Hz.
+/* Submerged FX page, from MemCard's: 26 effects and 4 amounts (RUNAWAY, RISE, ORBIT, SWELL), separately for each layer. Runs at 22050 Hz.
  * The layout follows Nightporter's FX menu. THROW, HALF TAPE, ERODE and ABYSS replace CYMBAL, WAH, GATE 16
  * and RADIO. Inserts in series on each target; reverb and delay are sends.
  * With everything off the sound goes through unchanged. */
@@ -8,10 +8,12 @@ enum { T_CHORDS, T_BASS, T_KICK, T_HATS, NT };
 enum { FX_CHORUS, FX_FLANGER, FX_PHASER, FX_DRIVE, FX_CRUSH, FX_REVERB, FX_DELAY, FX_LOWPASS, FX_HIPASS,
        FX_GATE8, FX_ERODE, FX_PUMP, FX_TREMOLO, FX_AUTOPAN, FX_VIBRATO, FX_HALF, FX_SWEEP, FX_FREEZE, FX_THROW,
        FX_ABYSS, FX_ROLL8, FX_ROLL16, FX_REVERSE, FX_TAPESTOP, FX_GATE3, FX_MUTE, NFX };
-enum { AM_CHORUS, AM_REVERB, AM_DELAY, AM_DRIVE, NAM };
+enum { AM_RUNAWAY, AM_RISE, AM_ORBIT, AM_SWELL, NAM };     /* K1-K4 */
+enum { BC_CHORUS, BC_REVERB, BC_DELAY, BC_DRIVE };        /* the layers' own sound, fixed (the keys add to it) */
 
 static volatile uint32_t fx_mask[NT];
-static volatile uint8_t fx_am[NT][NAM] = {{0, 50, 35, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 40, 25, 0}};   /* reverb 50 = the normal send */
+static volatile uint8_t fx_am[NT][NAM];
+static const uint8_t FX_BASE[NT][4] = {{0, 50, 35, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 40, 25, 0}};   /* reverb 50 = the normal send */
 static float fxg[NT][NFX];                  /* each effect fades in and out (no clicks) */
 static float fx_rv[NT] = {1.0f, 0.0f, 0.0f, 0.8f}, fx_dl[NT], fx_dr[NT];
 
@@ -48,8 +50,8 @@ static void fx_ramp(void)
         uint32_t m = fx_mask[i];
         for (int e = 0; e < NFX; e++)
             fxg[i][e] = flush(fxg[i][e] + ((float)(m >> e & 1u) - fxg[i][e]) * 0.024f);
-        float rv = (float)fx_am[i][AM_REVERB] * 0.02f, dl = (float)fx_am[i][AM_DELAY] * 0.007f;
-        float dr = (float)fx_am[i][AM_DRIVE] * 0.01f;
+        float rv = (float)FX_BASE[i][BC_REVERB] * 0.02f, dl = (float)FX_BASE[i][BC_DELAY] * 0.007f;
+        float dr = (float)FX_BASE[i][BC_DRIVE] * 0.01f;
         rv += (3.0f - rv) * fxg[i][FX_REVERB];
         if (dl < 0.7f * fxg[i][FX_DELAY]) dl = 0.7f * fxg[i][FX_DELAY];
         if (dr < 0.7f * fxg[i][FX_DRIVE]) dr = 0.7f * fxg[i][FX_DRIVE];
@@ -98,7 +100,7 @@ static void fx_process(int i, float *l, float *r, float t16, float spb)
     float active = fx_dr[i];
     for (int e = 0; e < NFX; e++)
         if (e != FX_REVERB && e != FX_DELAY && e != FX_FREEZE && e != FX_THROW && e != FX_ABYSS) active += g[e];
-    float chorus = (float)fx_am[i][AM_CHORUS] * 0.01f;
+    float chorus = (float)FX_BASE[i][BC_CHORUS] * 0.01f;
     chorus += (1.0f - chorus) * g[FX_CHORUS];
     if (active + chorus < 0.001f) {
         s->lag = 0.0f; s->vel = 1.0f; s->pos = 0;
@@ -223,4 +225,91 @@ static void fx_process(int i, float *l, float *r, float t16, float spb)
         }
     }
     *l = x[0]; *r = x[1];
+}
+
+/* ---- K1-K4: four dub effects, one of each, shared; every layer sends by its own amounts. 11025 Hz. ---- */
+#define DL_N 8192                           /* three sixteenths at 70 BPM and more */
+#define SW_N 12288                          /* SWELL: half a bar (at most 1.1 s) */
+static int16_t run_b[DL_N] PLAT_POOL, orb_l[DL_N] PLAT_POOL, orb_r[DL_N] PLAT_POOL, sw_b[2 * SW_N] PLAT_POOL;
+static struct {
+    float in[3], out[2], run_lp, run_hp, lo, bd, last[2], sw_lp, rise_lo[NT][2], rise_bd[NT][2], rise_g[NT];
+    int w, odd, sw_w, sw_i, sw_half;
+} nf;
+
+/* RISE: a resonant filter that opens from the bottom over two bars; the amount is how much of it there is.
+ * pos: 0..1 through the two bars */
+static void rise_process(int i, float *l, float *r, float pos)
+{
+    nf.rise_g[i] = flush(nf.rise_g[i] + ((float)fx_am[i][AM_RISE] * 0.01f - nf.rise_g[i]) * 0.002f);
+    if (nf.rise_g[i] < 0.001f) return;
+    float f = 110.0f * fm_exp2f(5.6f * pos);
+    float k = 2.0f * fm_sin_turns(fm_minf(f, SR / 6.0f) * 0.5f / SR);
+    float *x[2] = {l, r};
+    for (int c = 0; c < 2; c++) {
+        float hi = *x[c] - nf.rise_lo[i][c] - 0.11f * nf.rise_bd[i][c];
+        nf.rise_bd[i][c] = flush(nf.rise_bd[i][c] + k * hi);
+        nf.rise_lo[i][c] = flush(nf.rise_lo[i][c] + k * nf.rise_bd[i][c]);
+        float y = fm_tanhf((nf.rise_lo[i][c] + nf.rise_bd[i][c] * 0.9f) * 4.0f) * 0.55f;
+        *x[c] += nf.rise_g[i] * (y - *x[c]);
+    }
+}
+
+static float dl_read(const int16_t *b, int d) { return (float)b[(nf.w - d) & (DL_N - 1)] * (1.0f / 16000.0f); }
+static int16_t pack(float x) { return (int16_t)clamp((int32_t)(x * 16000.0f), -32767, 32767); }
+
+/* run, orb, sw: what the layers send; spb: samples a sixteenth; pos: 0..1 through two bars; half: which half bar */
+static void dub_process(float run, float orb, float sw, float spb, float pos, int half, float *outl, float *outr)
+{
+    nf.in[0] += run * 0.5f; nf.in[1] += orb * 0.5f; nf.in[2] += sw * 0.5f;
+    if (nf.odd ^= 1) { *outl = nf.out[0]; *outr = nf.out[1]; return; }
+    float ra = 0.0f, amo = 0.0f;
+    for (int i = 0; i < NT; i++) {
+        ra = fm_maxf(ra, (float)fx_am[i][AM_RUNAWAY] * 0.01f);
+        amo = fm_maxf(amo, (float)fx_am[i][AM_ORBIT] * 0.01f);
+    }
+    int d = (int)(spb * 1.5f);                       /* three sixteenths */
+    if (d > DL_N - 1) d = DL_N - 1;
+
+    /* RUNAWAY: band-passed, then pushed into a ceiling: it gets dirtier and darker, not louder */
+    float back = dl_read(run_b, d);
+    nf.run_lp = flush(nf.run_lp + (back - nf.run_lp) * 0.7f);
+    nf.run_hp = flush(nf.run_hp + (nf.run_lp - nf.run_hp) * 0.14f);
+    float e = nf.in[0] + (nf.run_lp - nf.run_hp) * (0.45f + 0.85f * ra);
+    run_b[nf.w] = pack(fm_tanhf(e * 7.0f) * 0.15f);
+
+    /* ORBIT: side to side, through a band that wanders up and down over two bars */
+    float k = 2.0f * fm_sin_turns(750.0f * fm_exp2f(1.3f * fm_sin_turns(pos - 0.25f + 1.0f)) * 0.5f / (SR * 0.5f));
+    float bl = dl_read(orb_l, d), br = dl_read(orb_r, d);
+    float hi = bl - nf.lo - 0.6f * nf.bd;
+    nf.bd = flush(nf.bd + k * hi); nf.lo = flush(nf.lo + k * nf.bd);
+    orb_l[nf.w] = pack(fm_tanhf(nf.in[1] + br * 0.75f));
+    orb_r[nf.w] = pack(fm_tanhf((nf.bd * 0.6f + bl * 0.3f) * 0.9f));
+    nf.w = (nf.w + 1) & (DL_N - 1);
+
+    /* SWELL: the half bar before, played backwards, rising into the next one */
+    int n = (int)(spb * 4.0f);                       /* eight sixteenths at half rate */
+    if (n > SW_N) n = SW_N;
+    if (half != nf.sw_half) { nf.sw_half = half; nf.sw_i = 0; }
+    float s = 0.0f;
+    if (nf.sw_i < n) {
+        float u = (float)nf.sw_i / (float)n;
+        s = (float)sw_b[(nf.sw_w - 2 * nf.sw_i - 1 + 4 * SW_N) % (2 * SW_N)] * (1.0f / 16000.0f) * u * fm_sqrtf(u)
+            * (u > 0.97f ? (1.0f - u) * 33.3f : 1.0f);
+        nf.sw_i++;
+    }
+    nf.sw_lp = flush(nf.sw_lp + (nf.in[2] - nf.sw_lp) * 0.5f);
+    sw_b[nf.sw_w] = pack(nf.sw_lp);
+    nf.sw_w = (nf.sw_w + 1) % (2 * SW_N);
+    nf.in[0] = nf.in[1] = nf.in[2] = 0.0f;
+
+    nf.out[0] = back * 3.2f + bl * 1.4f + s * 4.5f;
+    nf.out[1] = back * 3.2f + br * 1.4f + s * 4.5f;
+    *outl = nf.out[0]; *outr = nf.out[1];
+}
+
+static void dub_clear(void)
+{
+    for (int i = 0; i < DL_N; i++) run_b[i] = orb_l[i] = orb_r[i] = 0;
+    for (int i = 0; i < 2 * SW_N; i++) sw_b[i] = 0;
+    memset(&nf, 0, sizeof nf);
 }

@@ -392,7 +392,7 @@ static void engine_frame(float *outl, float *outr)
         s += (x2 + grit * (fm_tanhf(x2 * 2.0f) - x2)) * w * 0.3f * lv;
         hs_out[0] *= d; hs_out[1] *= d;
         vu[T_HATS] = fm_maxf(fm_fabsf(hs_out[0]) * 4.0f, vu[T_HATS]);
-    } else if (fx_mask[T_HATS]) {                /* an effect on the clean hats: through their bus */
+    } else if (fx_mask[T_HATS] || fx_am[T_HATS][0] || fx_am[T_HATS][1] || fx_am[T_HATS][2] || fx_am[T_HATS][3]) {                /* an effect on the clean hats: through their bus */
         s += hs_out[1] * 0.3f;
         hs_out[0] = hs_out[1] = 0.0f;
     } else {
@@ -409,6 +409,8 @@ static void engine_frame(float *outl, float *outr)
     for (int i = 0; i < SFX_V; i++) if (sfx[i].on) room = 0.6f;
     duck *= 1.0f - 9.0f / SR;
     fx_ramp();
+    float pos = ((float)(now_step % 32u) + (t16 - (float)(int)t16)) * (1.0f / 32.0f);
+    float snd_run = 0.0f, snd_orb = 0.0f, snd_sw = 0.0f;
     for (int i = 0; i < NT; i++) {
         float a = x[i], b = x[i], level = knob(i, 3) * (i == T_KICK ? 1.1f : 1.0f);
         if (i == T_KICK) level *= 1.0f - 0.7f * tide;     /* the drums go far */
@@ -417,6 +419,11 @@ static void engine_frame(float *outl, float *outr)
         fx_process(i, &a, &b, t16, spb);
         float g = level * (i == T_KICK ? 1.0f : pump);
         a *= g; b *= g;
+        rise_process(i, &a, &b, pos);
+        float m = 0.5f * (a + b);
+        snd_run += m * (float)fx_am[i][AM_RUNAWAY] * 0.03f;
+        snd_orb += m * (float)fx_am[i][AM_ORBIT] * 0.05f;
+        snd_sw += m * (float)fx_am[i][AM_SWELL] * 0.06f;
         float past = i >= T_KICK ? water : 0.0f;
         l += a * (1.0f - past); r += b * (1.0f - past);
         dl += a * past; dr += b * past;
@@ -499,8 +506,9 @@ static void engine_frame(float *outl, float *outr)
     }
     vu[L_HISS] = fm_maxf(fm_fabsf(hs) * 8.0f, vu[L_HISS] * 0.99975f);
 
-    float side = wet * 0.55f;
-    float ml = l + side + rv + hs + fx + spirit, mr = r + side * 0.7f + rv + hs + fx + spirit;
+    float side = wet * 0.55f, dubl, dubr;
+    dub_process(snd_run, snd_orb, snd_sw, spb, pos, (int)(now_step / 8u), &dubl, &dubr);
+    float ml = l + side + rv + hs + fx + spirit + dubl, mr = r + side * 0.7f + rv + hs + fx + spirit + dubr;
     /* DARK: the whole mix under water (two poles) */
     float c = (0.95f - 0.88f * fm_sqrtf(fm_maxf(dark, 0.65f * water))) * (1.0f - tide * (0.45f + 0.5f * murk));
     master_lp[0] += c * (ml - master_lp[0]);
@@ -518,6 +526,7 @@ static void engine_clear(void)
 {
     vc.env = vb.env = vk.env = vh.env = 0.0f;
     hs_pos = (float)HAT_N;
+    dub_clear();
     gv.on = 0;
     call_c = ans_c = 0; ans_quiet = 0;
     memset(mem_n, 0, sizeof mem_n); memset(old_n, 0, sizeof old_n);

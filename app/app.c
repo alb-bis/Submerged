@@ -753,7 +753,7 @@ static void draw_fx(void)
     static const char *const NAME[NFX] = {"CHORUS", "FLANGER", "PHASER", "DRIVE", "CRUSH", "REVERB", "DELAY",
         "LOWPASS", "HIPASS", "GATE 8", "ERODE", "PUMP", "TREMOLO", "AUTOPAN", "VIBRATO", "HALFTAPE", "SWEEP",
         "FREEZE", "THROW", "ABYSS", "ROLL 8", "ROLL 16", "REVERSE", "TAPESTP", "GATE 3", "MUTE"};
-    static const char *const AM[NAM] = {"CHORUS", "REVERB", "DELAY", "DRIVE"};
+    static const char *const AM[NAM] = {"RUNAWAY", "RISE", "ORBIT", "SWELL"};
     uint16_t col = ui.fx_to < NT ? LCOL[ui.fx_to] : INK;
     uint32_t on = fx_shown();
     for (int i = 0; i <= NT; i++) {
