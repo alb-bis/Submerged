@@ -212,6 +212,7 @@ static void scene_load(int n)
     memcpy(song.bars, c->bars, 4);
     song.flags = c->flags;
     bpm_to = c->bpm;
+    song.p[L_HISS][3] = 0;                   /* each scene begins without HISS */
     song.scene = (uint8_t)n;
 }
 

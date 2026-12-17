@@ -199,7 +199,7 @@ static void scenes_default(void)
 static void song_defaults(void)
 {
     static const uint8_t P[NL][4] = {{45, 40, 50, 70}, {30, 45, 30, 70}, {30, 45, 35, 75}, {55, 35, 40, 45},
-                                     {50, 45, 30, 50}};
+                                     {50, 45, 30, 0}};                  /* (HISS starts silent) */
     memset(&song, 0, sizeof song);
     song.magic = SONG_MAGIC;
     memcpy(song.p, P, sizeof P);
@@ -235,6 +235,7 @@ void app_init(void)
 {
     if (plat_store_load(OBJ_SETTINGS, &song, sizeof song) != (int)sizeof song || !song_ok())
         song_defaults();
+    song.p[L_HISS][3] = 0;              /* HISS: off at power-on, whatever was saved */
     bpm_to = song.bpm;
     bank_build();
     }
@@ -253,6 +254,7 @@ static void intro_start(void)
     song.flags = 0;
     song.bpm = bpm_to = 108;
     song.dark = 40; song.depth = 70;
+    song.p[L_HISS][3] = 50;             /* the intro keeps its hiss */
     intro = 1;
     intro_t0 = plat_ms();
     intro_gain = 0.0f;
