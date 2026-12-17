@@ -9,7 +9,7 @@
 #define RUST RGB(168, 85, 63)
 #define GROUND RGB(10, 13, 15)
 #define DIM2 RGB(70, 78, 82)
-#define SONG_MAGIC 0x53425237u           /* "SBR5" */
+#define SONG_MAGIC 0x53425238u           /* "SBR5" */
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
@@ -72,28 +72,35 @@ static uint8_t took;
 
 static const char *const TN[NTYPE] = {"m7", "M7", "m9", "M9", "7", "9", "sus2", "sus4", "add9", "m11", "6", "m", "maj"};
 
-/* the factory scenes, around C: chords and bass as {step, note, type} and {step, note}; a note of 0 ends */
-typedef struct { uint8_t bars; struct { uint8_t at, note, type; } ch[9]; struct { uint8_t at, note; } bs[13]; } preset_t;
+/* the factory scenes, around C. Drums: a bar, and the fourth bar; x a hit, o a soft one. Chords: a bar that asks and
+ * one that answers (x). Two chords, two bars each */
+typedef struct {
+    uint8_t bpm, flags;
+    const char *kick, *kick4, *hats, *hats4, *ask, *answer, *bass;
+    struct { uint8_t note, type, low; } ch[2];
+} preset_t;
 enum { m7, M7, m9, M9, C7, C9, SUS2, SUS4, ADD9, M11 };
 static const preset_t SCENES[NSCENE] = {
-    /* 1 Cm7, the Bb answering */
-    {2, {{6, 48, m7}, {22, 48, m7}, {27, 46, m7}}, {{2, 36}, {11, 36}, {18, 34}}},
-    /* 2 still water: one Cm9 */
-    {2, {{6, 48, m9}, {14, 48, m9}, {22, 48, m9}}, {{2, 36}, {18, 36}, {26, 36}}},
-    /* 3 down to Ab */
-    {4, {{6, 48, m9}, {22, 48, m9}, {38, 44, M7}, {54, 44, M9}}, {{2, 36}, {11, 36}, {18, 36}, {34, 32}, {43, 32}, {50, 32}}},
-    /* 4 Cm9 and Fm9 */
-    {4, {{3, 48, m9}, {19, 48, m9}, {35, 53, m9}, {51, 53, m9}, {59, 53, m9}},
-        {{0, 36}, {10, 36}, {16, 36}, {32, 41}, {42, 41}, {48, 41}, {58, 39}}},
-    /* 5 open and rising: Abmaj9, then G suspended */
-    {4, {{6, 48, m7}, {22, 51, M7}, {38, 44, M9}, {54, 43, SUS4}}, {{2, 36}, {18, 39}, {34, 32}, {50, 31}, {60, 31}}},
-    /* 6 pushed: the stabs off the beat */
-    {4, {{3, 48, M11}, {10, 48, M11}, {19, 48, M11}, {35, 53, M11}, {42, 53, M11}, {51, 43, m7}, {58, 43, m7}},
-        {{2, 36}, {7, 36}, {14, 36}, {34, 41}, {39, 41}, {50, 31}, {55, 31}, {62, 34}}},
-    /* 7 tense: C against Db */
-    {2, {{6, 48, m7}, {11, 48, m7}, {22, 49, M7}, {27, 49, M7}}, {{2, 36}, {8, 36}, {18, 37}, {24, 37}}},
-    /* 8 the deep one: one chord a bar, held back */
-    {4, {{10, 48, m9}, {26, 44, M9}, {42, 41, m9}, {58, 43, SUS4}}, {{0, 36}, {16, 32}, {32, 29}, {48, 31}}},
+    /* 1, 2: slow and drowned, one chord on the fourth beat */
+    {112, 0, "x...x...x...x...", "x...x...x...x...", "o...o...o...o...", "o...o...o...o.o.",
+        "............x...", "............x...", "..x.......x.....", {{48, m9, 36}, {48, m9, 36}}},
+    {114, 0, "x...x...x...x...", "x...x...x...x..o", "....o.......o...", "....o.......o.o.",
+        "............x...", "........x.......", "x.........x.....", {{48, m7, 36}, {44, M9, 32}}},
+    /* 3, 4: off the beat, into the echo */
+    {120, 0, "x...x.o.x...x.o.", "x...x.o.x...x.oo", "..x...x...x...x.", "..x...x...x..xx.",
+        "...x...x.....x..", "...x.....x......", "......x.......x.", {{48, m7, 36}, {48, m7, 36}}},
+    {122, 0, "x...x...x...x...", "x...x...x..ox...", "..x...x...x...x.", "..x...x.o.x...x.",
+        "...x.....x....x.", "......x..x......", "...x......x.....", {{48, m9, 36}, {53, m9, 29}}},
+    /* 5, 6: clean drums over everything under water */
+    {124, SC_WATER, "x...x...x...x...", "x...x...x...x...", ".o.x.o.x.o.x.o.x", ".o.x.o.x.o.x.xxx",
+        "x.......x.......", "x.......x.....x.", "..x...x...x...x.", {{48, m9, 36}, {46, M9, 34}}},
+    {126, SC_WATER, "x...x...x...x..o", "x...x...x..ox.o.", "o.x.o.x.o.x.o.x.", "o.x.o.x.o.x.xxx.",
+        "x.....x.....x...", "..x.....x.......", "x.....x...x.....", {{48, M11, 36}, {44, M7, 32}}},
+    /* 7, 8: quick, with stray hits */
+    {128, SC_SPARKS, "x..ox...x..ox...", "x..ox...x..ox.oo", "..x...x...x...x.", "..x...x...x...xx",
+        "...x..x...x.....", "...x..x.....x...", "..x....x..x.....", {{48, m7, 36}, {49, M7, 37}}},
+    {130, SC_SPARKS, "x......o..x.....", "x......o..x..o..", "..x.....x.....x.", "..x.....x...x.x.",
+        "......x......x..", "..x.........x...", "x......x..x.....", {{48, m9, 36}, {43, SUS4, 31}}},
 };
 
 static void scenes_default(void)
@@ -102,11 +109,19 @@ static void scenes_default(void)
     for (int n = 0; n < NSCENE; n++) {
         const preset_t *p = &SCENES[n];
         scene_t *c = &song.bank[n];
-        c->bars[0] = c->bars[1] = p->bars;
-        for (int i = 0; i < 9 && p->ch[i].note; i++) { c->step[0][p->ch[i].at] = p->ch[i].note; c->stype[p->ch[i].at] = p->ch[i].type; }
-        for (int i = 0; i < 13 && p->bs[i].note; i++) c->step[1][p->bs[i].at] = p->bs[i].note;
+        c->bpm = p->bpm; c->flags = p->flags;
+        for (int l = 0; l < 4; l++) c->bars[l] = 4;
+        for (int i = 0; i < SC_STEPS; i++) {
+            int bar = i / 16, q = i % 16;
+            const char *d[2] = {bar == 3 ? p->kick4 : p->kick, bar == 3 ? p->hats4 : p->hats};
+            for (int l = 0; l < 2; l++)
+                if (d[l][q] != '.') c->drum[2 * l + (d[l][q] == 'o')][i / 8] |= (uint8_t)(1u << i % 8);
+            if ((bar & 1 ? p->answer : p->ask)[q] == 'x') { c->step[0][i] = p->ch[bar / 2].note; c->stype[i] = p->ch[bar / 2].type; }
+            if (p->bass[q] == 'x') c->step[1][i] = p->ch[bar / 2].low;
+        }
     }
     scene_load(0);
+    song.bpm = bpm_to;
 }
 
 static void song_defaults(void)
@@ -118,13 +133,10 @@ static void song_defaults(void)
     memcpy(song.p, P, sizeof P);
     static const uint8_t SH[4] = {66, 0, 0, 20};
     memcpy(song.shape, SH, sizeof SH);
-    for (int l = 0; l < 4; l++) song.bars[l] = 1;
-    for (int i = 0; i < 16; i += 4) song.step[L_KICK][i] = 1;
-    for (int i = 2; i < 16; i += 4) song.step[L_HATS][i] = 1;
     scenes_default();
     scene_req = -1;
     song.loop_bars = 2; song.ttime = 2; song.murk = 50; song.tail = 60;
-    song.dark = 35; song.depth = 55; song.wear = 0; song.bpm = 108; song.drift = 0;
+    song.dark = 35; song.depth = 55; song.wear = 0; song.drift = 0;
 }
 
 static int song_ok(void)
@@ -134,8 +146,8 @@ static int song_ok(void)
     if (song.scene >= NSCENE) return 0;
     for (int n = 0; n < NSCENE; n++) {
         const scene_t *c = &song.bank[n];
-        if (c->bars[0] != 1 && c->bars[0] != 2 && c->bars[0] != 4) return 0;
-        if (c->bars[1] != 1 && c->bars[1] != 2 && c->bars[1] != 4) return 0;
+        for (int l = 0; l < 4; l++) if (c->bars[l] != 1 && c->bars[l] != 2 && c->bars[l] != 4) return 0;
+        if (c->bpm < 70 || c->bpm > 140) return 0;
         for (int i = 0; i < SC_STEPS; i++) if (c->stype[i] >= NTYPE) return 0;
     }
     if (song.ttime > 4 || (song.loop_bars != 2 && song.loop_bars != 4 && song.loop_bars != 8 && song.loop_bars != 16)) return 0;
@@ -149,6 +161,7 @@ void app_init(void)
 {
     if (plat_store_load(OBJ_SETTINGS, &song, sizeof song) != (int)sizeof song || !song_ok())
         song_defaults();
+    bpm_to = song.bpm;
     }
 
 /* ------------------------------------------------------------------ intro --- */
@@ -159,7 +172,9 @@ static void intro_start(void)
     memset(song.step, 0, sizeof song.step);
     for (int i = 0; i < 16; i += 4) song.step[L_KICK][i] = 1;       /* the kick to the end, one chord a bar */
     song.step[L_CHORDS][6] = 48;
-    song.bars[L_CHORDS] = 1;
+    for (int l = 0; l < 4; l++) song.bars[l] = 1;
+    song.flags = 0;
+    song.bpm = bpm_to = 108;
     song.dark = 40; song.depth = 70;
     intro = 1;
     intro_t0 = plat_ms();
@@ -175,6 +190,7 @@ static void intro_end(void)
     playing = 0;
     engine_clear();
     song = kept;
+    bpm_to = song.bpm;
     step_count = 0; step_left = 0.0f; playing = 1;
     intro_gain = 1.0f;
     ui.keys = plat_keys(); ui.btn = plat_buttons();    /* the key that skipped does nothing else */
@@ -363,7 +379,7 @@ static void input(void)
     if (oct) {
         if (ui.page == PG_SEQ) {             /* OCT: the rhythm's length */
             int b = song.bars[ui.layer];
-            int top = ui.layer < 2 ? SC_STEPS / 16 : 8;    /* chords, bass: a scene holds 4 bars */
+            int top = SC_STEPS / 16;                      /* a scene holds 4 bars */
             b = oct > 0 ? (b < top ? b * 2 : top) : (b > 1 ? b / 2 : 1);
             song.bars[ui.layer] = (uint8_t)b;
             if (ui.bar >= b) ui.bar = 0;
@@ -390,7 +406,7 @@ static void input(void)
             scene_req = (int8_t)(n == song.scene ? -1 : n);
             static const char *const NUM[NSCENE] = {"1", "2", "3", "4", "5", "6", "7", "8"};
             app_say("SCENE", NUM[n]);
-            if (!playing) scene_go();
+            if (!playing) { scene_go(); song.bpm = bpm_to; }
         } else if (dp) {                     /* elsewhere: the layer */
             int n = ui.page == PG_SEQ ? 4 : NL;
             ui.layer = (uint8_t)((ui.layer + n + dp) % n);
@@ -410,7 +426,7 @@ static void input(void)
             if (ui.sel == 1) turn(&song.dark, d[EN_ALGO], 2, 0, 100);
             if (ui.sel == 2) turn(&song.depth, d[EN_ALGO], 2, 0, 100);
             if (ui.sel == 3) turn(&song.wear, d[EN_ALGO], 2, 0, 100);
-            if (ui.sel == 4) turn(&song.bpm, d[EN_ALGO], 1, 70, 140);
+            if (ui.sel == 4) { turn(&song.bpm, d[EN_ALGO], 1, 70, 140); if (d[EN_ALGO]) bpm_to = song.bpm; }
             if (ui.sel == 5) turn(&song.drift, d[EN_ALGO], 5, 0, 100);
             if (ui.sel == 6) turn(&song.p[L_HISS][3], d[EN_ALGO], 2, 0, 100);
             if (ui.sel == 0) chord_turn(d[EN_ALGO]);        /* nothing selected: the chord */
@@ -585,7 +601,7 @@ static void header(const char *name)
         txt(166, 6, &FONT_XS, follow > 0 ? "+" : "-", RUST);
         number(173, 6, &FONT_XS, follow > 0 ? follow : -follow, RUST);
     }
-    number(204, 6, &FONT_XS, song.bpm, playing ? INK : SOFT);
+    number(204, 6, &FONT_XS, song.bpm, song.bpm != bpm_to ? RUST : playing ? INK : SOFT);
 }
 
 static void draw_loopbar(void)       /* MemCard's: a dash a bar; the one playing fills, the last one blinks */

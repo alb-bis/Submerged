@@ -16,7 +16,8 @@ static const uint8_t CHORD[NTYPE][4] = {   /* MemCard's list */
 
 #define NSCENE 8
 #define SC_STEPS 64                           /* a scene's chords and bass: 4 bars at most */
-typedef struct { uint8_t step[2][SC_STEPS], stype[SC_STEPS], bars[2]; } scene_t;
+enum { SC_WATER = 1, SC_SPARKS = 2 };         /* drums clean over a drowned mix; stray hits */
+typedef struct { uint8_t step[2][SC_STEPS], stype[SC_STEPS], drum[4][SC_STEPS / 8], bars[4], bpm, flags; } scene_t;
 
 typedef struct {
     uint32_t magic;
@@ -29,7 +30,7 @@ typedef struct {
     uint8_t p[NL][4];                    /* each layer's four knobs, 0..100 */
     uint8_t shape[4];                    /* SHAPE, 0..100: sine, triangle, saw, square; hats: soft to metal */
     uint8_t dark, depth, wear, bpm, drift, mute;
-    uint8_t scene;                       /* the one in step[0..1], stype and bars[0..1] */
+    uint8_t scene, flags;                /* the one in step, stype and bars; its flags */
     scene_t bank[NSCENE];                /* all of them; the current one's is brought up to date when it is left */
 } song_t;
 static song_t song;
@@ -77,7 +78,7 @@ static const uint16_t CL[6] = {1557, 1867, 2053, 2399, 341, 113};   /* four comb
 static float cmb[4][2400] PLAT_POOL, apb[2][342] PLAT_POOL;
 static float cmb_lp[4];
 static int ci[6];
-static float duck, step_left, hiss_g, drift_ph, wow_ph, master_lp[2], hiss_lp, hiss_lp2, crack;
+static float duck, step_left, hiss_g, water, dry_lp[2], echo_d, drift_ph, wow_ph, master_lp[2], hiss_lp, hiss_lp2, crack;
 static uint32_t step_count;
 
 static void trigger(int l, int note, int type)
@@ -94,17 +95,17 @@ static void trigger(int l, int note, int type)
                 vc.inc[n * 3 + k] = midi_hz(note + IV[n]) * DT[k] / SR;
         vc.dec = 1.0f - 1.0f / (SR * (0.05f + len * len * 2.0f));
         vc.env = 1.0f; vc.t = 0.0f;
-        vc.f = fm_exp2f((float)(note - 46) / 12.0f * 0.8f);    /* the filter follows the keys */
+        vc.f = fm_exp2f((float)(note - 46) / 12.0f * 0.8f + noise() * 0.22f);   /* never twice the same */    /* the filter follows the keys */
     } else if (l == L_BASS) {
         vb.inc[0] = midi_hz(note) / SR;
         vb.dec = 1.0f - 1.0f / (SR * (0.08f + len * len * 3.0f));
         vb.env = 1.0f; vb.t = 0.0f;
     } else if (l == L_KICK) {
-        vk.ph[0] = 0.0f; vk.env = 1.0f; vk.t = 0.0f; vk.f = 36.0f + knob(l, 0) * 30.0f;
+        vk.ph[0] = 0.0f; vk.env = note == 2 ? 0.4f : 1.0f; vk.t = 0.0f; vk.f = 36.0f + knob(l, 0) * 30.0f;
         vk.dec = 1.0f - 1.0f / (SR * (0.04f + len * len * 0.7f));
-        duck = 1.0f;
+        duck = note == 2 ? 0.3f : 1.0f;
     } else {
-        vh.env = 0.6f + 0.4f * fm_fabsf(noise()); vh.t = 0.0f;
+        vh.env = (0.6f + 0.4f * fm_fabsf(noise())) * (note == 2 ? 0.4f : 1.0f); vh.t = 0.0f;
         vh.dec = 1.0f - 1.0f / (SR * (0.008f + len * len * 0.25f));
     }
 }
@@ -120,18 +121,32 @@ static void ghost_start(int note, int type)
 
 static volatile int8_t scene_req = -1;        /* comes in at the next bar line */
 
+static volatile uint8_t bpm_to = 108;         /* the scene's tempo: the current one glides to it, 1 BPM a bar */
+
 static void scene_keep(void)                 /* the current one back into the bank */
 {
     scene_t *c = &song.bank[song.scene];
-    for (int l = 0; l < 2; l++) { memcpy(c->step[l], song.step[l], SC_STEPS); c->bars[l] = song.bars[l]; }
+    for (int l = 0; l < 2; l++) memcpy(c->step[l], song.step[l], SC_STEPS);
     memcpy(c->stype, song.stype, SC_STEPS);
+    memset(c->drum, 0, sizeof c->drum);
+    for (int l = 0; l < 2; l++)
+        for (int i = 0; i < SC_STEPS; i++)
+            if (song.step[2 + l][i]) c->drum[2 * l + (song.step[2 + l][i] == 2)][i / 8] |= (uint8_t)(1u << i % 8);
+    memcpy(c->bars, song.bars, 4);
+    c->bpm = bpm_to;
 }
 
 static void scene_load(int n)
 {
     const scene_t *c = &song.bank[n];
-    for (int l = 0; l < 2; l++) { memcpy(song.step[l], c->step[l], SC_STEPS); song.bars[l] = c->bars[l]; }
+    for (int l = 0; l < 2; l++) memcpy(song.step[l], c->step[l], SC_STEPS);
     memcpy(song.stype, c->stype, SC_STEPS);
+    for (int l = 0; l < 2; l++)
+        for (int i = 0; i < SC_STEPS; i++)
+            song.step[2 + l][i] = (uint8_t)(c->drum[2 * l][i / 8] >> i % 8 & 1 ? 1 : c->drum[2 * l + 1][i / 8] >> i % 8 & 1 ? 2 : 0);
+    memcpy(song.bars, c->bars, 4);
+    song.flags = c->flags;
+    bpm_to = c->bpm;
     song.scene = (uint8_t)n;
 }
 
@@ -145,7 +160,10 @@ static void scene_go(void)
 
 static void on_step(uint32_t s)
 {
-    if (s % 16u == 0) scene_go();
+    if (s % 16u == 0) {
+        scene_go();
+        if (song.bpm != bpm_to) song.bpm = (uint8_t)(song.bpm + (bpm_to > song.bpm ? 1 : -1));
+    }
     now_step = s;
     if (count_in && !--count_in && rec_armed) {
         int l, i;
@@ -166,7 +184,10 @@ static void on_step(uint32_t s)
             trigger(l, song.loop[l][at], song.ltype[at]);
         else if (song.step[l][i])
             trigger(l, song.step[l][i] + (l < 2 ? follow : 0), l == L_CHORDS ? song.stype[i] : 0);
+        else if (l == L_HATS && song.flags & SC_SPARKS && fm_fabsf(noise()) < 0.16f)
+            trigger(l, 2, 0);                            /* a stray hit */
     }
+    if (s % 64u == 63u && !(song.mute >> L_KICK & 1u)) trigger(L_KICK, 2, 0);   /* a nudge into the next four bars */
 
 }
 
@@ -296,7 +317,8 @@ static void engine_frame(float *outl, float *outr)
     }
     x[T_HATS] = s;
 
-    float l = 0.0f, r = 0.0f, send_d = 0.0f, send_r = 0.0f;
+    float l = 0.0f, r = 0.0f, send_d = 0.0f, send_r = 0.0f, dl = 0.0f, dr = 0.0f;   /* dl, dr: drums past DARK */
+    water += ((song.flags & SC_WATER ? 1.0f : 0.0f) - water) * 0.0002f;
     float pump = 1.0f - 0.65f * duck;
     float room = 1.0f;                                /* the kick steps back while a black key's sound rings */
     for (int i = 0; i < SFX_V; i++) if (sfx[i].on) room = 0.6f;
@@ -310,7 +332,9 @@ static void engine_frame(float *outl, float *outr)
         fx_process(i, &a, &b, t16, spb);
         float g = level * (i == T_KICK ? 1.0f : pump);
         a *= g; b *= g;
-        l += a; r += b;
+        float past = i >= T_KICK ? water : 0.0f;
+        l += a * (1.0f - past); r += b * (1.0f - past);
+        dl += a * past; dr += b * past;
         send_d += 0.5f * (a + b) * fx_dl[i];
         send_r += 0.5f * (a + b) * fx_rv[i];
         vu[i] = fm_maxf(fm_fabsf(a) * 1.6f, vu[i] * 0.99975f);
@@ -337,7 +361,9 @@ static void engine_frame(float *outl, float *outr)
     send_r += fx * 1.6f;
 
     /* the tape echo: three sixteenths, band-passed round the loop */
-    int d = (int)(3.0f * spb); if (d > ECHO_N - 1) d = ECHO_N - 1;
+    if (echo_d == 0.0f) echo_d = 3.0f * spb;
+    echo_d += fm_clampf(3.0f * spb - echo_d, -0.02f, 0.02f);   /* a tempo change bends it, no clicks */
+    int d = (int)echo_d; if (d > ECHO_N - 1) d = ECHO_N - 1;
     float back = (float)echo_b[(echo_w - d) & (ECHO_N - 1)] * (1.0f / 16000.0f);
     int freeze = 0, abyss = 0;
     for (int i = 0; i < NT; i++) {
@@ -389,10 +415,13 @@ static void engine_frame(float *outl, float *outr)
     float side = wet * 0.55f;
     float ml = l + side + rv + hs + fx + spirit, mr = r + side * 0.7f + rv + hs + fx + spirit;
     /* DARK: the whole mix under water (two poles) */
-    float c = (0.95f - 0.88f * fm_sqrtf(dark)) * (1.0f - tide * (0.45f + 0.5f * murk));
+    float c = (0.95f - 0.88f * fm_sqrtf(fm_maxf(dark, 0.65f * water))) * (1.0f - tide * (0.45f + 0.5f * murk));
     master_lp[0] += c * (ml - master_lp[0]);
     master_lp[1] += c * (mr - master_lp[1]);
-    float o[2] = {fm_tanhf(master_lp[0] * 1.6f), fm_tanhf(master_lp[1] * 1.6f)};
+    float c2 = 0.95f - tide * 0.8f;
+    dry_lp[0] += c2 * (dl - dry_lp[0]);
+    dry_lp[1] += c2 * (dr - dry_lp[1]);
+    float o[2] = {fm_tanhf((master_lp[0] + dry_lp[0]) * 1.6f), fm_tanhf((master_lp[1] + dry_lp[1]) * 1.6f)};
     if (wear > 0.0f) worn(wear, o);
     *outl = o[0] * intro_gain;
     *outr = o[1] * intro_gain;
