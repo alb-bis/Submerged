@@ -663,16 +663,29 @@ static void bars4(const char *const n[], const uint8_t *v)
     }
 }
 
+/* MemCard's: three steps, green, yellow, red; cyan on USB power; empty: not read */
+static void battery(int lv)
+{
+    static const uint8_t col[4][3] = {{255, 70, 70}, {255, 210, 40}, {70, 235, 110}, {80, 210, 255}};
+    int usb = lv == 4, n = usb ? 3 : lv < 0 ? 0 : lv > 3 ? 3 : lv;
+    const uint8_t *c = col[usb ? 3 : n ? n - 1 : 0];
+    int x = 204, y = 9;
+    box(x, y, 28, 8, SOFT);
+    box(x + 1, y + 1, 26, 6, GROUND);
+    if (n) box(x + 2, y + 2, n * 8, 4, RGB(c[0], c[1], c[2]));
+    for (int h = 1; h < 3; h++) box(x + 1 + h * 8, y + 1, 1, 6, GROUND);
+}
+
 static void header(const char *name)
 {
     txt(8, 4, &FONT_B, plat_ms() < ui.msg_until ? ui.msg : name, INK);
-    if (ui.rec == REC_ON) box(186, 9, 8, 8, RGB(230, 70, 60));
-    if (ui.rec == REC_ARM) number(186, 6, &FONT_XS, (count_in + 3) / 4, RGB(230, 70, 60));
+    if (ui.rec == REC_ON) box(192, 9, 8, 8, RGB(230, 70, 60));
+    if (ui.rec == REC_ARM) number(192, 6, &FONT_XS, (count_in + 3) / 4, RGB(230, 70, 60));
     if (follow) {                        /* how far the sequence has moved */
         txt(166, 6, &FONT_XS, follow > 0 ? "+" : "-", RUST);
         number(173, 6, &FONT_XS, follow > 0 ? follow : -follow, RUST);
     }
-    number(204, 6, &FONT_XS, song.bpm, song.bpm != bpm_to ? RUST : playing ? INK : SOFT);
+    battery(plat_battery());
 }
 
 static void draw_loopbar(void)       /* MemCard's: a dash a bar; the one playing fills, the last one blinks */
@@ -743,23 +756,31 @@ static void draw_page(void)
             number(136, 22, &FONT_XS, scene_req + 1, RUST);
         }
         for (int i = 0; i < 6; i++) {
-            int x = 1 + 40 * i, on = ui.sel == i + 1;
-            int tx = x + (38 - text_w(&FONT_XS, GNAME[i])) / 2;
+            int w = i == 3 ? 55 : 35, x = 2 + 36 * i + (i > 3 ? 20 : 0), on = ui.sel == i + 1;   /* BPM's: wider, with its value */
+            char name[8];
+            strcpy(name, GNAME[i]);
+            if (i == 3) {
+                char *q = name + 3;
+                *q++ = ' ';
+                if (song.bpm >= 100) *q++ = (char)('0' + song.bpm / 100);
+                *q++ = (char)('0' + song.bpm / 10 % 10); *q++ = (char)('0' + song.bpm % 10); *q = 0;
+            }
+            int tx = x + (w - text_w(&FONT_XS, name)) / 2;
             if (!on) {                      /* the others: a thin line under the name, as long as the value */
-                box(x, 202, 38, 1, DIM);
-                box(x, 202, 38 * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100), 1, SOFT);
-                txt(tx, 188, &FONT_XS, GNAME[i], SOFT);
+                box(x, 202, w, 1, DIM);
+                box(x, 202, w * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100), 1, SOFT);
+                txt(tx, 188, &FONT_XS, name, i == 3 && song.bpm != bpm_to ? RUST : SOFT);
                 continue;
             }
             /* the one selected fills from the left as far as its value; a letter turns dark once it is under */
-            int fill = 38 * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100);
-            box(x, 188, 38, 1, INK); box(x, 201, 38, 1, INK); box(x, 188, 1, 14, INK); box(x + 37, 188, 1, 14, INK);
+            int fill = w * (i == 3 ? g[i] - 70 : g[i]) / (i == 3 ? 70 : 100);
+            box(x, 188, w, 1, INK); box(x, 201, w, 1, INK); box(x, 188, 1, 14, INK); box(x + w - 1, 188, 1, 14, INK);
             box(x, 188, fill, 14, INK);
-            for (const char *p = GNAME[i]; *p; p++) {
+            for (const char *p = name; *p; p++) {
                 char ch[2] = {*p, 0};
-                int w = text_w(&FONT_XS, ch);
-                txt(tx, 188, &FONT_XS, ch, tx + w / 2 < x + fill ? C_BLACK : INK);
-                tx += w;
+                int cw = text_w(&FONT_XS, ch);
+                txt(tx, 188, &FONT_XS, ch, tx + cw / 2 < x + fill ? C_BLACK : INK);
+                tx += cw;
             }
         }
         if (ui.sel) {                        /* the value of the one selected, by the title's right */
