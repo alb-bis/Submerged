@@ -450,8 +450,8 @@ static void input(void)
         page(PG_HOME);
         ui.sel = 0;
     }
-    /* SEL tapped alone on HOME: the layer pages */
-    if (down & 1u << B_SEL) ui.sel_tap = ui.page == PG_HOME || ui.page == PG_REC;
+    /* SEL tapped alone: the layer pages, from any page where SEL does nothing else (on the REC page it is the undo) */
+    if (down & 1u << B_SEL) ui.sel_tap = ui.page != PG_LAYER;
     if ((down & ~(1u << B_SEL)) || kdown) ui.sel_tap = 0;
     for (int e = 0; e < NE; e++) if (d[e]) ui.sel_tap = 0;
     if (ui.sel_tap && !(btn >> B_SEL & 1u)) {
