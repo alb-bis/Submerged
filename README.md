@@ -1,6 +1,6 @@
 # Submerged
 
-Version **0.4.1** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
+Version **0.5** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
 
 Status: early draft. It runs in the fm1-base simulator, and 0.4.1 has been tried on a real FM-1: the intro and the synth work. CPU load and dropouts of the newer effects (the ARP echo above all) are still to be measured on the device (GLO shows them).
 
@@ -25,6 +25,7 @@ CHORDS, BASS, KICK, HATS, HISS, and PAD. All synthesised. PAD has no row in HOME
 | REC | First press opens the REC page (one bar at a time: the sequences, and your take in red); second starts (one bar counted in); third stops. SELECT turns the bars over. SEL alone, on that page: undo the last take, once more clear the loop. SEL + REC: 2, 4, 8 or 16 bars |
 | LFO | TIDE. K1: depth by hand, K2: bars to sink or rise, K3: MURK, K4: TAIL. LFO again: sink, or rise |
 | SEQ | When the chords' loop is done (four bars at least), chords and bass move to a neighbouring chord of the key, often back home; a chord you play, or a new scene, starts from home. The page follows the bar being played (SELECT looks at another for 4 s). One page, 16 steps a bar, each with its note. White keys set and take steps. A step held: ALGORITHM its note, SELECT its type (chords). SELECT: bar. OCT: length (1, 2, 4 bars). REC: clear |
+| ARP | The ECHO page: a dub echo after the one on Radiance II by Basic Channel (measured, not copied): repeats of about three sixteenths, each darker, in a band with a bump in the middle, crossing from side to side. SELECT: what feeds it (CHORDS, BASS, KICK, HATS, ALL; CHORDS at power-on). PRESETS or ALGORITHM turn the page. Page 1: K1 TIME (1, 2, 3 or 4 sixteenths), K2 FEED, K3 TONE, K4 SEND. Page 2: K1 CROSS (how much the repeats cross), K2 WOBBLE, K3 VOICE (the middle band), K4 REVERB (what the echo gives the reverb). PAD can also feed it. Values are not kept: they start again at power-on |
 | FX | 26 effects and CLEAR. Tap latches, hold is momentary. SELECT: CHORDS, BASS, KICK, HATS, ALL. K1-K4, per target: RUNAWAY (an echo that feeds itself, under a ceiling), RISE (a resonant filter opening over two bars), ORBIT (side-to-side echo through a wandering band), SWELL (the half bar before, backwards) |
 | OCT | The chords an octave down or up: what you play and the sequence (in SEQ: the length) |
 | SEL + OCT | The white keys a semitone up (+, sharp) or down (-, flat); again: natural. As on MemCard |

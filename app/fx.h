@@ -318,15 +318,19 @@ static void dub_process(float run, float orb, float sw, float spb, float pos, in
     *outl = nf.out[0]; *outr = nf.out[1];
 }
 
-/* ECHO (the ARP page): a dub echo of its own, four values: TIME, FEED, TONE, SEND. Full rate, but held in 8 bits
- * (mu-law: the noise follows the level, so it is not a crush), which is what lets half a second fit */
-#define BD_N 12288
-static int8_t bd_b[BD_N] PLAT_POOL;
-static uint8_t bec[4] = {30, 55, 40, 0};
+/* ECHO (the ARP page): a dub echo of its own, after the one on Basic Channel's Radiance II (measured: about 3.06 sixteenths,
+ * each repeat 6-8 dB down, a band between 150 Hz and 2.5 kHz with a bump in the middle, the repeats crossing from one side to
+ * the other). Two pages of four: TIME, FEED, TONE, SEND; CROSS, WOBBLE, VOICE, REVERB. Full rate, held in 8 bits (mu-law: the
+ * noise follows the level, so it is not a crush), two lines of 0.74 s */
+#define BD_N 16384
+static int8_t bd_l[BD_N] PLAT_POOL, bd_r[BD_N] PLAT_POOL;
+static uint8_t bec[8] = {60, 45, 60, 50, 55, 20, 50, 30};
 static const float BEC_G[5] = {2.4f, 0.65f, 1.0f, 3.0f, 0.5f};   /* what each source needs to be the same size */
-static uint8_t bec_src = 1;                 /* what feeds it: CHORDS, BASS, KICK, HATS, or all (4) */
+static uint8_t bec_src = 0;                 /* what feeds it: CHORDS, BASS, KICK, HATS, or all (4) */
 static int bd_w;
-static float bd_lp, bd_hp, bd_d, bd_wob;
+static float bd_d, bd_wob, bd_wob2, bd_f[2][7], echo_rv;      /* per side: lp1, lp2, hp, bandA, bandB; echo_rv: what the reverb is given */
+static float bd_tab[256];
+static uint8_t bd_tab_ok;
 
 static inline int8_t bd_enc(float x)
 {
@@ -337,31 +341,57 @@ static inline int8_t bd_enc(float x)
 
 static inline float bd_dec(int8_t c)
 {
-    float a = (fm_exp2f((float)(c < 0 ? -c : c) * (8.0f / 127.0f)) - 1.0f) * (1.0f / 255.0f);
-    return c < 0 ? -a : a;
+    return bd_tab[(uint8_t)(c + 128)];
 }
 
-static float bdub_process(float in, float spb)
+static void bd_tab_make(void)
 {
-    static const float ST[4] = {1.0f, 2.0f, 3.0f, 4.0f};                  /* sixteenths */
+    for (int i = 0; i < 256; i++) {
+        int c = i - 128;
+        float a = (fm_exp2f((float)(c < 0 ? -c : c) * (8.0f / 127.0f)) - 1.0f) * (1.0f / 255.0f);
+        bd_tab[i] = c < 0 ? -a : a;
+    }
+    bd_tab_ok = 1;
+}
+
+static void bdub_process(float in, float spb, float *outl, float *outr)
+{
+    static const float ST[4] = {1.0f, 2.0f, 3.06f, 4.08f};              /* sixteenths: the third is Radiance's, a little long */
+    if (!bd_tab_ok) bd_tab_make();
     float want = fm_clampf(ST[bec[0] * 4 / 101] * spb, 16.0f, (float)(BD_N - 8));
     if (bd_d == 0.0f) bd_d = want;
     bd_d += fm_clampf(want - bd_d, -0.04f, 0.04f);
     bd_wob += 0.17f / SR; if (bd_wob >= 1.0f) bd_wob -= 1.0f;
-    float dd = fm_clampf(bd_d + 6.0f * fm_sin_turns(bd_wob), 8.0f, (float)(BD_N - 8));    /* the tape wanders a little */
+    bd_wob2 += 0.43f / SR; if (bd_wob2 >= 1.0f) bd_wob2 -= 1.0f;
+    float wob = (float)bec[5] * 0.14f * (fm_sin_turns(bd_wob) + 0.4f * fm_sin_turns(bd_wob2));     /* WOBBLE: up to 20 samples */
+    float dd = fm_clampf(bd_d + wob, 8.0f, (float)(BD_N - 8));
     int k = (int)dd; float fr = dd - (float)k;
     int i0 = bd_w - k, i1 = i0 - 1;
     if (i0 < 0) i0 += BD_N;
     if (i1 < 0) i1 += BD_N;
-    float back = bd_dec(bd_b[i0]) * (1.0f - fr) + bd_dec(bd_b[i1]) * fr;
-    float v = (float)bec[2] * 0.01f;
-    bd_lp += (0.06f + 0.3f * v * v) * (back - bd_lp);                      /* every repeat darker */
-    bd_hp += 0.01f * (bd_lp - bd_hp);
-    float fb = 0.1f + 0.78f * (float)bec[1] * 0.01f;
-    float u = in * (float)bec[3] * 0.012f + (bd_lp - bd_hp) * fb;
-    bd_b[bd_w] = bd_enc(fm_tanhf(u * 0.7f) * (1.0f / 0.7f));               /* a soft ceiling, far above the usual level */
+    float back[2] = {bd_dec(bd_l[i0]) * (1.0f - fr) + bd_dec(bd_l[i1]) * fr, bd_dec(bd_r[i0]) * (1.0f - fr) + bd_dec(bd_r[i1]) * fr};
+    /* the voice of the loop: TONE is the top (0.8 to 3.5 kHz), a high-pass at 150 Hz, and VOICE a band in the middle given back */
+    float v = (float)bec[2] * 0.01f, voice = (float)bec[6] * 0.01f * 0.8f;
+    float top = 0.3f + 0.55f * v * v;
+    float fb = 0.1f + 0.78f * (float)bec[1] * 0.01f, cr = (float)bec[4] * 0.01f;
+    float x[2], w[2];
+    for (int c = 0; c < 2; c++) {
+        float *f = bd_f[c], y = back[c];
+        f[0] += top * (y - f[0]);                          /* every repeat darker */
+        f[1] += top * (f[0] - f[1]);
+        f[2] += 0.04f * (f[1] - f[2]);                     /* the high-pass: 0.04 is about 140 Hz */
+        f[3] += 0.23f * (y - f[3]);                        /* the band: a low-pass at 900 Hz and one at 2.2 kHz, the difference */
+        f[4] += 0.47f * (y - f[4]);
+        x[c] = (f[1] - f[2]) + voice * (f[4] - f[3]);
+    }
+    float inl = in * (float)bec[3] * 0.012f;
+    w[0] = inl * 0.7f + fb * (x[0] * (1.0f - cr) + x[1] * cr);
+    w[1] = inl * 0.3f + fb * (x[1] * (1.0f - cr) + x[0] * cr);
+    bd_l[bd_w] = bd_enc(fm_tanhf(w[0] * 0.7f) * (1.0f / 0.7f));        /* a soft ceiling, far above the usual level */
+    bd_r[bd_w] = bd_enc(fm_tanhf(w[1] * 0.7f) * (1.0f / 0.7f));
     if (++bd_w >= BD_N) bd_w = 0;
-    return back;
+    *outl = back[0]; *outr = back[1];
+    echo_rv = 0.5f * (back[0] + back[1]) * (float)bec[7] * 0.01f * 1.2f;
 }
 
 static void fx_pool_release(void)
@@ -374,8 +404,9 @@ static void fx_pool_release(void)
 
 static void dub_clear(void)
 {
-    for (int i = 0; i < BD_N; i++) bd_b[i] = 0;
-    bd_lp = bd_hp = 0.0f;
+    for (int i = 0; i < BD_N; i++) bd_l[i] = bd_r[i] = 0;
+    for (int c = 0; c < 2; c++) for (int j = 0; j < 7; j++) bd_f[c][j] = 0.0f;
+    echo_rv = 0.0f;
     for (int i = 0; i < DL_N; i++) run_b[i] = orb_l[i] = orb_r[i] = 0;
     for (int i = 0; i < 2 * SW_N; i++) sw_b[i] = 0;
     memset(&nf, 0, sizeof nf);

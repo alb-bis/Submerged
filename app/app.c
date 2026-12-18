@@ -29,6 +29,7 @@ static struct {
     uint32_t look_until;                /* SEQ: a bar picked with SELECT stays until then */
     uint32_t cpu_peak, cpu_next, peak_at;
     uint8_t sel_tap;
+    uint8_t epage;                      /* ECHO: the page of four, 0 or 1 */
     uint8_t rview;                      /* REC: the bar on show */
     uint32_t rman;                      /* REC: a bar picked with SELECT stays until then */
     uint32_t ghost_until;               /* GHOST just switched on: its name in the middle */
@@ -539,7 +540,8 @@ static void input(void)
             if (ds) { ui.rview = (uint8_t)((ui.rview + song.loop_bars + ds) % song.loop_bars); ui.rman = plat_ms() + 4000u; }
         } else if (ui.page == PG_ECHO) {       /* SELECT: what feeds the echo; K1 TIME, K2 FEED, K3 TONE, K4 SEND */
             if (ds) bec_src = (uint8_t)((bec_src + NT + 1 + ds) % (NT + 1));
-            for (int k = 0; k < 4; k++) turn(&bec[k], d[EN_K1 + k], 2, 0, 100);
+            if (d[EN_PRESET] || d[EN_ALGO]) ui.epage ^= 1u;                 /* PRESETS or ALGORITHM: the other page */
+            for (int k = 0; k < 4; k++) turn(&bec[ui.epage * 4 + k], d[EN_K1 + k], 2, 0, 100);
         } else if (ui.page == PG_ENV) {        /* SELECT the target; K1 ATTACK, K2 RESO, K3 HI CUT, K4 LO CUT */
             if (ds) ui.cut_to = (uint8_t)((ui.cut_to + NT + 1 + ds) % (NT + 1));
             for (int i = 0; i < NT; i++) {
@@ -870,7 +872,7 @@ static uint32_t echo_hit[2];            /* when the source last played: the ring
 static void draw_echo(void)
 {
     static const char *const TO[NT + 1] = {"CHORDS", "BASS", "KICK", "HATS", "ALL"};
-    static const char *const EN[4] = {"TIME", "FEED", "TONE", "SEND"};
+    static const char *const EN[2][4] = {{"TIME", "FEED", "TONE", "SEND"}, {"CROSS", "WOBBLE", "VOICE", "REVERB"}};
     for (int i = 0; i <= NT; i++) {
         int x = 2 + 48 * i;
         if (i == bec_src) box(x, 2, 45, 20, i < NT ? LCOL[i] : INK);
@@ -891,20 +893,22 @@ static void draw_echo(void)
             float age = ((float)(now - echo_hit[h]) - gap * (float)n) / 1300.0f;
             if (age < 0.0f || age > 1.0f) continue;
             float r = 6.0f + age * 100.0f, k = amp * 1.3f;
+            int cx0 = 120 + (int)((n & 1 ? 1.0f : -1.0f) * (float)bec[4] * 0.22f * (n ? 1.0f : 0.0f));   /* CROSS: the repeats lean to one side, then the other */
             if (k > 1.0f) k = 1.0f;
             uint16_t c = fade(base, k * (1.0f - 0.7f * age) * (0.45f + 0.55f * tone * (1.0f - 0.06f * (float)n)));
             int px = 0, py = 0;
             for (int s = 0; s <= 32; s++) {
                 float u = (float)s / 32.0f;
-                int x = 120 + (int)(r * fm_sin_turns(FRAC(u + 0.25f))), y = 118 + (int)(r * fm_sin_turns(u));
+                int x = cx0 + (int)(r * fm_sin_turns(FRAC(u + 0.25f))), y = 118 + (int)(r * fm_sin_turns(u));
                 if (s) cv_line(px, py + band_o, x, y + band_o, fc(c));
                 px = x; py = y;
             }
         }
     }
     box(118, 116, 5, 5, base);
-    bars4(EN, bec);
+    bars4(EN[ui.epage], bec + ui.epage * 4);
     txt(8, 188, &FONT_XS, "ARP OR HOME: EXIT", SOFT);
+    txt(232 - text_w(&FONT_XS, ui.epage ? "PRESETS: 2/2" : "PRESETS: 1/2"), 188, &FONT_XS, ui.epage ? "PRESETS: 2/2" : "PRESETS: 1/2", INK);
 }
 
 /* REC: one bar at a time, four beats of four. The lanes are what already plays; the red one below is the take.
