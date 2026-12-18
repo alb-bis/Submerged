@@ -758,11 +758,10 @@ static void battery(int lv)
 {
     int usb = lv == 4, n = usb ? 3 : lv < 0 ? 0 : lv > 3 ? 3 : lv;
     uint16_t c = usb ? INK : LCOL[n == 3 ? L_BASS : n == 2 ? L_HATS : L_KICK];
-    int x = 204, y = 9;
-    box(x, y, 28, 8, SOFT);
-    box(x + 1, y + 1, 26, 6, GROUND);
-    if (n) box(x + 2, y + 2, n * 8, 4, c);
-    for (int h = 1; h < 3; h++) box(x + 1 + h * 8, y + 1, 1, 6, GROUND);
+    int x = 205, y = 9;
+    box(x, y, 27, 8, SOFT);
+    box(x + 1, y + 1, 25, 6, GROUND);
+    for (int i = 0; i < n; i++) box(x + 2 + 8 * i, y + 2, 7, 4, c);        /* three cells of the same size */
 }
 
 /* the bar's four beats: four dashes, each fills as its beat goes by; the first is the downbeat */
@@ -774,8 +773,8 @@ static void draw_beats(void)
     else if (playing) f = ((float)(now_step % 16u) + 1.0f - fm_clampf(step_left / spb, 0.0f, 1.0f)) * 0.25f;
     uint16_t on = arm || ui.rec == REC_ON ? RGB(230, 70, 60) : INK;
     for (int b = 0; b < 4; b++) {
-        int x = 134 + b * 18, w = (int)(15.0f * fm_clampf(f - (float)b, 0.0f, 1.0f));
-        box(x, 10, 15, 3, DIM);
+        int x = 134 + b * 15, w = (int)(13.0f * fm_clampf(f - (float)b, 0.0f, 1.0f));
+        box(x, 10, 13, 3, DIM);
         if (w) box(x, 10, w, 3, b == 0 && on == INK ? RUST : on);
     }
 }

@@ -1,8 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Submerged's intro, seven seconds: a car goes down to the sea by night. 120x120 doubled, few polygons, snapped
  * vertices, dithered. The street lamps are the only white light. The sound is the synth's own. Any key skips it. */
-#define W 120
-#define BH 60                            /* rows drawn at a time */
+#ifndef IW
+#define IW 80
+#endif
+#define W IW
+#define BH (W / 2)                       /* rows drawn at a time */
+#define IK (120.0f / (float)W)           /* a pixel's size in the old 120 scale */
+#define IZ (240 / W)                     /* output pixels to a scene pixel */
 #define SP 17.0f
 #define INTRO_MS 7000u
 typedef struct { float x, y, z; } v3;
@@ -323,11 +328,12 @@ static void intro_draw(uint32_t ms)
     cf = norm(sub(bend((v3){-0.2f, 2.2f, 12}), cam));
     cr = norm(cross((v3){0, 1, 0}, cf));
     cu = cross(cf, cr);
-    foc = 99.86f;                        /* 62 degrees */
+    foc = (float)W * 0.83217f;           /* 62 degrees */
     for (int band = 0; band < 2; band++) {
         by0 = band * BH;
         if (gain) {
         for (int y = by0; y < by0 + BH; y++) for (int x = 0; x < W; x++) {
+            float xv = ((float)x + 0.5f) * IK - 0.5f, yv = ((float)y + 0.5f) * IK - 0.5f;     /* where this pixel stood at 120 */
             v3 d = add(cf, add(mul(cr, (x + 0.5f - W / 2) / foc), mul(cu, (W / 2 - y - 0.5f) / foc)));
             float dy = d.y / sqrtf(dot(d, d));
             float haze = expf(-fabsf(dy) * 22.0f);
@@ -341,15 +347,15 @@ static void intro_draw(uint32_t ms)
                 if (dy > -0.006f) { c[0] += 0.020f; c[1] += 0.034f; c[2] += 0.048f; }   /* the line of the horizon */
             }
             if (dy >= 0) {
-                float mx = x + 0.5f - 96.0f, my = y + 0.5f - 11.0f;
+                float mx = xv + 0.5f - 96.0f, my = yv + 0.5f - 11.0f;
                 float m1 = sqrtf(mx * mx + my * my), m2 = sqrtf((mx + 3.4f) * (mx + 3.4f) + (my + 2.0f) * (my + 2.0f));
                 float moon = clampf(7.0f - m1, 0, 1) * clampf(m2 - 6.3f, 0, 1);
                 float glow = expf(-m1 * m1 / 260.0f);
                 c[0] += 0.030f * glow; c[1] += 0.040f * glow; c[2] += 0.058f * glow;
                 c[0] += (0.50f - c[0]) * moon; c[1] += (0.55f - c[1]) * moon; c[2] += (0.62f - c[2]) * moon;
-                float u = x + t * 2.2f;                    /* long ragged clouds, drifting */
-                float n = sinf(u * 0.071f + 1.3f * sinf(y * 0.21f)) + 0.7f * sinf(u * 0.163f - y * 0.34f + 2.0f) +
-                          0.5f * sinf(u * 0.31f + y * 0.55f) + 1.6f * sinf(y * 0.42f - 0.035f * u + 0.4f);
+                float u = xv + t * 2.2f;                    /* long ragged clouds, drifting */
+                float n = sinf(u * 0.071f + 1.3f * sinf(yv * 0.21f)) + 0.7f * sinf(u * 0.163f - yv * 0.34f + 2.0f) +
+                          0.5f * sinf(u * 0.31f + yv * 0.55f) + 1.6f * sinf(yv * 0.42f - 0.035f * u + 0.4f);
                 float cl = ease((n - 0.2f) / 1.6f);
                 float lit = glow * glow;
                 float cc[3] = {0.010f + 0.075f * lit, 0.015f + 0.092f * lit, 0.032f + 0.125f * lit};
@@ -364,7 +370,7 @@ static void intro_draw(uint32_t ms)
         if (gain)
             for (int y = 0; y < 120; y++)
                 for (int x = 0; x < 240; x++) {
-                    const uint8_t *p = ipx[y / 2][x / 2];
+                    const uint8_t *p = ipx[y * W / 240][x / IZ];
                     int d = (B[y / 2 & 3][x / 2 & 3] - 8) / 2;
                     int r = clamp((p[0] * gain >> 8) + d, 0, 255) & 0xF8, g = clamp((p[1] * gain >> 8) + d, 0, 255) & 0xF8,
                         b = clamp((p[2] * gain >> 8) + d, 0, 255) & 0xF8;
