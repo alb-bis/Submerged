@@ -14,7 +14,7 @@
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
-enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_TIDE, PG_GLO, PG_ENV, PG_ECHO, PG_REC };
+enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_TIDE, PG_GLO, PG_ENV, PG_ECHO, PG_REC, PG_EDIT };
 #define NHELP 4u                             /* pages of the guide, before the CPU's */
 enum { REC_OFF, REC_ARM, REC_ON };
 
@@ -470,6 +470,7 @@ static void input(void)
     }
     if (down & 1u << B_ENV) page(ui.page == PG_ENV ? PG_HOME : PG_ENV);
     if (down & 1u << B_ARP && !(btn >> B_SEL & 1u)) page(ui.page == PG_ECHO ? PG_HOME : PG_ECHO);
+    if (down & 1u << B_EDIT) page(ui.page == PG_EDIT ? PG_HOME : PG_EDIT);
     if (down & 1u << B_FX) page(ui.page == PG_FX ? PG_HOME : PG_FX);
     if (down & 1u << B_SEQ) {
         if (ui.layer == L_HISS || ui.layer == L_PAD) ui.layer = L_CHORDS;
@@ -522,7 +523,7 @@ static void input(void)
                     fx_am[i][k] = (uint8_t)clamp((int32_t)fx_am[i][k] + 2 * d[EN_K1 + k], 0, 100);
     } else {
         int ds = (d[EN_SELECT] > 0) - (d[EN_SELECT] < 0), dp = (d[EN_PRESET] > 0) - (d[EN_PRESET] < 0);
-        if (ui.page == PG_GLO || ui.page == PG_ENV || ui.page == PG_ECHO || ui.page == PG_REC) dp = 0;
+        if (ui.page == PG_GLO || ui.page == PG_ENV || ui.page == PG_ECHO || ui.page == PG_REC || ui.page == PG_EDIT) dp = 0;
         if (ui.page == PG_GLO) ds = 0;  /* the guide: the knobs rest */
         if (dp && ui.page == PG_HOME) {      /* PRESETS on HOME: the scene */
             int n = clamp((scene_req >= 0 ? scene_req : song.scene) + (dp > 0 ? 1 : -1), 0, NSCENE - 1);   /* no wrap */
@@ -542,6 +543,8 @@ static void input(void)
             if (ds) bec_src = (uint8_t)((bec_src + NT + 1 + ds) % (NT + 1));
             if (d[EN_PRESET] || d[EN_ALGO]) ui.epage ^= 1u;                 /* PRESETS or ALGORITHM: the other page */
             for (int k = 0; k < 4; k++) turn(&bec[ui.epage * 4 + k], d[EN_K1 + k], 2, 0, 100);
+        } else if (ui.page == PG_EDIT) {       /* K1 CHIFF, K2 HAZE, K3 BLOOM, K4 TUNE */
+            for (int k = 0; k < 4; k++) turn(&edt[k], d[EN_K1 + k], 2, 0, 100);
         } else if (ui.page == PG_ENV) {        /* SELECT the target; K1 ATTACK, K2 RESO, K3 HI CUT, K4 LO CUT */
             if (ds) ui.cut_to = (uint8_t)((ui.cut_to + NT + 1 + ds) % (NT + 1));
             for (int i = 0; i < NT; i++) {
@@ -645,6 +648,7 @@ static void input(void)
     if (ui.page == PG_GLO) lit |= 1u << B_GLO;
     if (ui.page == PG_ENV) lit |= 1u << B_ENV;
     if (ui.page == PG_ECHO) lit |= 1u << B_ARP;
+    if (ui.page == PG_EDIT) lit |= 1u << B_EDIT;
     if (ui.page == PG_REC && !ui.rec) lit |= 1u << B_REC;
     plat_glow(1);
     plat_leds(lit, klit);
@@ -998,7 +1002,7 @@ static void draw_glo(void)
         {{"HOME", "LAYERS; AGAIN: GHOST"}, {"PLAY", "START, STOP"}, {"PRESETS", "SCENE (IN HOME)"}, {"K1-K4", "SHAPE; 0 MUTES"},
          {"SELECT", "PICK A VALUE"}, {"ALGO", "SET IT, OR CHORD"}},
         {{"WHITE", "CHORDS"}, {"BLACK", "HOME: SOUNDS"}, {"SEL+OCT+", "SHARP #"}, {"SEL+OCT-", "FLAT b"},
-         {"OCT -+", "CHORD OCTAVE"}, {"ARP", "ECHO"}},
+         {"OCT -+", "CHORD OCTAVE"}, {"ARP, EDIT", "ECHO; CHORD LOOK"}},
         {{"SEL", "PAGES"}, {"SEQ", "STEPS"}, {"STEP+ALGO", "ITS NOTE"}, {"STEP+SEL", "CHORD TYPE"},
          {"SEQ+OCT", "1, 2, 4 BARS"}, {"SAVE", "KEEP IT ALL"}},
         {{"REC", "PAGE; START; STOP"}, {"SEL+REC", "LOOP BARS"}, {"REC: SEL", "UNDO, CLEAR"}, {"LFO", "TIDE"},
@@ -1029,6 +1033,85 @@ static void draw_glo(void)
     txt(232 - text_w(&FONT_XS, nx), 220, &FONT_XS, nx, INK);
 }
 
+/* EDIT: four small pictures, one a knob. They start on each chord hit; with none playing they run by themselves */
+static uint32_t ed_hit;
+static void ring(int cx, int cy, float r, uint16_t c)
+{
+    int px = 0, py = 0;
+    for (int s = 0; s <= 24; s++) {
+        float u = (float)s / 24.0f;
+        int x = cx + (int)(r * fm_sin_turns(FRAC(u + 0.25f))), y = cy + (int)(r * fm_sin_turns(u));
+        if (s) cv_line(px, py + band_o, x, y + band_o, fc(c));
+        px = x; py = y;
+    }
+}
+static void draw_edit(void)
+{
+    static const char *const EN[4] = {"CHIFF", "HAZE", "BLOOM", "TUNE"};
+    uint32_t now = plat_ms();
+    float ea = now - ed_hit < 2500u ? (float)(now - ed_hit) * 0.001f : (float)(now % 1600u) * 0.001f;
+    float t = (float)now * 0.001f;
+    float fch = (float)edt[0] * 0.01f, fhz = (float)edt[1] * 0.01f, fbl = (float)edt[2] * 0.01f, tu = ((float)edt[3] - 50.0f) * 0.02f;
+    uint16_t tc = LCOL[L_CHORDS];
+    txt(8, 6, &FONT_XS, "EDIT", INK);
+    for (int q = 0; q < 4; q++) {
+        int x = q & 1 ? 124 : 8, y = q & 2 ? 108 : 22;
+        box(x, y, 108, 1, DIM); box(x, y + 77, 108, 1, DIM); box(x, y, 1, 78, DIM); box(x + 107, y, 1, 78, DIM);
+        txt(x + 5, y + 5, &FONT_XS, EN[q], SOFT);
+    }
+    {   /* CHIFF: the chord's stem, and a little burst of dots off its attack */
+        int cx = 62, cy = 70;
+        int h = (int)(34.0f * fm_expf(-ea * 2.0f));
+        box(cx - 1, cy + 14 - h, 2, h, tc);
+        int nd = 3 + (int)(fch * 11.0f);
+        float life = 1.0f - ea / 0.9f;
+        for (int i = 0; i < nd && life > 0.0f; i++) {
+            float a = (float)i * 2.399f, rr = 0.45f + 0.55f * FRAC((float)i * 0.618f);
+            float rad = (3.0f + ea * 90.0f) * rr * (0.4f + 0.6f * fch);
+            int dx = cx + (int)(rad * fm_sin_turns(FRAC(a * 0.1592f + 0.25f))), dy = cy - 20 + (int)(rad * 0.8f * fm_sin_turns(FRAC(a * 0.1592f)));
+            box(dx, dy, 2, 2, fade(INK, life * (0.3f + 0.7f * fch)));
+        }
+    }
+    {   /* HAZE: the repeats as rings, the washier the longer and softer they run */
+        int cx = 178, cy = 64;
+        int nr = 1 + (int)(fhz * 5.0f);
+        for (int n = 0; n < nr; n++) {
+            float age = (ea - 0.2f * (float)n) / 1.1f;
+            if (age < 0.0f || age > 1.0f) continue;
+            float k = (1.0f - 0.45f * (1.0f - fhz)) ;
+            for (int m = 0; m < n; m++) k *= 0.55f + 0.35f * fhz;
+            ring(cx + (n & 1 ? 6 : -6) * (n ? 1 : 0), cy, 4.0f + age * 30.0f, fade(INK, k * (1.0f - age) * (0.35f + 0.65f * fhz)));
+        }
+        box(cx - 2, cy - 2, 4, 4, INK);
+    }
+    {   /* BLOOM: one dot that opens into two, apart as far as the knob says */
+        int cx = 62, cy = 150;
+        float d = fbl * 30.0f * (1.0f - fm_expf(-ea * 2.5f));
+        ring(cx - (int)d, cy, 10.0f, tc);
+        ring(cx + (int)d, cy, 10.0f, INK);
+        box(cx - 1, cy - 1, 3, 3, SOFT);
+    }
+    {   /* TUNE: the chords' wave against a steady one: flat, level or sharp */
+        int cx = 178, cy = 150;
+        int py = 0, qy = 0;
+        for (int i = 0; i <= 50; i++) {
+            float u = (float)i / 50.0f;
+            int x = cx - 46 + i * 2;
+            int y1 = cy - 8 + (int)(10.0f * fm_sin_turns(FRAC(u * 2.0f + t * 0.25f)));
+            int y2 = cy + 14 + (int)(10.0f * fm_sin_turns(FRAC(u * 2.0f * (1.0f + 0.2f * tu) + t * 0.25f)));
+            if (i) { cv_line(x - 2, py + band_o, x, y1 + band_o, fc(DIM2)); cv_line(x - 2, qy + band_o, x, y2 + band_o, fc(tc)); }
+            py = y1; qy = y2;
+        }
+        char b[6]; int n = 0, cents = (int)edt[3] - 50;
+        b[n++] = cents < 0 ? '-' : '+';
+        n += put_num(b + n, cents < 0 ? -cents : cents);
+        b[n++] = 'C'; b[n] = 0;
+        txt(124 + 103 - text_w(&FONT_XS, b), 108 + 5, &FONT_XS, b, cents ? INK : SOFT);
+    }
+    bars4(EN, edt);
+    txt(8, 190, &FONT_XS, "EDIT OR HOME: EXIT", SOFT);
+}
+
 static void draw_page(void)
 {
     float t = (float)plat_ms() * 0.001f;
@@ -1037,6 +1120,7 @@ static void draw_page(void)
     if (ui.page == PG_ENV) { draw_env(); return; }
     if (ui.page == PG_ECHO) { draw_echo(); return; }
     if (ui.page == PG_REC) { draw_rec(); return; }
+    if (ui.page == PG_EDIT) { draw_edit(); return; }
     if (ui.page == PG_HOME) {
         uint8_t g[6] = {song.dark, song.depth, song.wear, song.bpm, song.drift, song.p[L_HISS][3]};
         header("SUBMERGED");
@@ -1184,7 +1268,7 @@ static void draw(void)
             box(120 - w / 2 - 14, 100, w + 28, 1, DIM); box(120 - w / 2 - 14, 135, w + 28, 1, DIM);
             txt(120 - w / 2, 106, &JOST_B, "GHOST", INK);
         }
-        if (ui.page != PG_FX && ui.page != PG_GLO && ui.page != PG_ENV && ui.page != PG_ECHO && ui.page != PG_REC) draw_loopbar();
+        if (ui.page != PG_FX && ui.page != PG_GLO && ui.page != PG_ENV && ui.page != PG_ECHO && ui.page != PG_REC && ui.page != PG_EDIT) draw_loopbar();
         cv_blit(0, 120u * (uint32_t)band);
     }
 }
@@ -1210,6 +1294,10 @@ void app_frame(void)
         float v = bec_src < NT ? vu[bec_src] : fm_maxf(fm_maxf(vu[0], vu[1]), fm_maxf(vu[2], vu[3]));
         if (v > pv + 0.05f && now - echo_hit[1] > 200u) { echo_hit[0] = echo_hit[1]; echo_hit[1] = now; }
         pv = v;
+        static float pe;
+        float e = vu[0];
+        if (e > pe + 0.05f && now - ed_hit > 200u) ed_hit = now;       /* the EDIT page: a chord starts its pictures */
+        pe = e;
     }
     if (page_k < 1.0f) ui.redraw = 1;
     if (ui.redraw || plat_ms() - last >= 50u) {

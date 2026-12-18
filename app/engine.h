@@ -99,11 +99,56 @@ static uint32_t step_count;
 #include "hat_smp.h"
 static float hs_pos = (float)HAT_N, hs_env, hs_out[2];
 
+/* EDIT: CHIFF (a rimshot on each chord hit), HAZE (how washed and echoed it is), BLOOM (the chord's tail opens wide), TUNE (the chords sharp or flat of the bass) */
+#include "chiff_smp.h"
+static uint8_t edt[4] = {50, 100, 80, 70};
+#define CHIFF_G 1.5f
+#define CHIFF_E 3.0f
+static float tune_c = 1.0f, ch_pos = (float)CHIFF_N, ch_t, ch_lv, ch_lp[2];
+static void chiff_start(void) { ch_pos = 0.0f; ch_t = 0.0f; ch_lv = 0.6f + 0.2f * (noise() + 1.0f); }
+static void chiff_process(float *l, float *r)
+{
+    *l = *r = 0.0f;
+    if (ch_pos >= (float)CHIFF_N) return;
+    float h = (float)edt[1] * 0.01f;
+    float rise = (0.001f + 0.011f * h) * SR, tail = (0.03f + 0.11f * h) * SR;
+    int i = (int)ch_pos, j = i >= 11 ? i - 11 : 0;
+    float env = (1.0f - fm_expf(-ch_t / rise)) * fm_expf(-ch_t / tail);
+    float c = 0.85f - 0.5f * h, g = (float)edt[0] * 0.02f * CHIFF_G * ch_lv * env * (1.0f / 127.0f);
+    ch_lp[0] += c * ((float)CHIFF_SMP[i] * g - ch_lp[0]);
+    ch_lp[1] += c * ((float)CHIFF_SMP[j] * g - ch_lp[1]);
+    *l = ch_lp[0]; *r = ch_lp[1];
+    ch_pos += 1.0f; ch_t += 1.0f;
+}
+/* BLOOM: the hit starts in the middle; its tail splits in two allpass chains, and each side leans into the other */
+static float bl_l1[165] PLAT_POOL, bl_l2[69] PLAT_POOL, bl_l3[48] PLAT_POOL, bl_r1[209] PLAT_POOL, bl_r2[90] PLAT_POOL, bl_r3[56] PLAT_POOL;
+static float bl_xl[949] PLAT_POOL, bl_xr[1257] PLAT_POOL;
+static int bl_i[8];
+static float apf(float *b, int n, int *i, float g, float x)
+{
+    float w = x + g * b[*i], y = b[*i] - g * w;
+    b[*i] = w; if (++*i >= n) *i = 0;
+    return y;
+}
+static float bl_dly(float *b, int n, int *i, float x) { float y = b[*i]; b[*i] = x; if (++*i >= n) *i = 0; return y; }
+static void bloom_process(float *a, float *b)
+{
+    float k = (float)edt[2] * 0.01f;
+    if (k < 0.005f) return;
+    float m = 0.5f * (*a + *b);
+    float l = apf(bl_l3, 48, &bl_i[2], 0.5f, apf(bl_l2, 69, &bl_i[1], 0.55f, apf(bl_l1, 165, &bl_i[0], 0.6f, m)));
+    float r = apf(bl_r3, 56, &bl_i[5], -0.5f, apf(bl_r2, 90, &bl_i[4], -0.55f, apf(bl_r1, 209, &bl_i[3], -0.6f, m)));
+    float xl = bl_dly(bl_xl, 949, &bl_i[6], l), xr = bl_dly(bl_xr, 1257, &bl_i[7], r);
+    float w = k * (1.0f - fm_expf(-fm_maxf(vc.t - 0.02f * SR, 0.0f) / (0.35f * SR)));
+    *a = m * (1.0f - w) + (l + 0.35f * xr) * w;
+    *b = m * (1.0f - w) + (r + 0.35f * xl) * w;
+}
+
 static void trigger(int l, int note, int type)
 {
     if (l < NT) att_hit(l);
     if (l == L_KICK) kgate = 1.0f;
-    if (l == L_CHORDS) { last_n = (uint8_t)note; last_t = (uint8_t)type; }
+    if (l == L_CHORDS) { last_n = (uint8_t)note; last_t = (uint8_t)type; tune_c = fm_exp2f(((float)edt[3] - 50.0f) / 1200.0f); chiff_start(); }
     if (l == L_CHORDS && playing) { mem_n[now_step % 32u] = (uint8_t)(note - follow); mem_t[now_step % 32u] = (uint8_t)type; }
     float len = knob(l, 1);
     if (l == L_CHORDS) len += (1.0f - len) * tide * (float)song.tail * 0.006f;
@@ -112,7 +157,7 @@ static void trigger(int l, int note, int type)
         static const float DT[3] = {1.0f, 1.0083f, 0.9921f};
         for (int n = 0; n < 4; n++)
             for (int k = 0; k < 3; k++)
-                vc.inc[n * 3 + k] = midi_hz(note + IV[n]) * DT[k] / SR;
+                vc.inc[n * 3 + k] = midi_hz(note + IV[n]) * DT[k] * tune_c / SR;
         vc.dec = 1.0f - 1.0f / (SR * (0.05f + len * len * 2.0f));
         vc.env = 1.0f; vc.t = 0.0f;
         vc.f = fm_exp2f((float)(note - 46) / 12.0f * 0.8f + noise() * 0.22f);   /* never twice the same */    /* the filter follows the keys */
@@ -376,7 +421,7 @@ static void pad_process(float *outl, float *outr)
         pad_a -= 1.0f / (0.5f * SR);
         if (pad_a <= 0.0f) {
             pad_a = 0.0f;
-            for (int n = 0; n < 4; n++) { pad_pc[n] = want[n]; pad_inc[n] = midi_hz(48 + want[n]) / SR; }
+            for (int n = 0; n < 4; n++) { pad_pc[n] = want[n]; pad_inc[n] = midi_hz(48 + want[n]) * tune_c / SR; }
         }
     } else if (pad_a < 1.0f) pad_a = fm_minf(1.0f, pad_a + 1.0f / (1.0f * SR));
     float l = 0.0f, r = 0.0f;
@@ -522,6 +567,7 @@ static void engine_frame(float *outl, float *outr)
         float g = level * (i == T_KICK ? 1.0f : pump);
         a *= g; b *= g;
         rise_process(i, &a, &b, pos);
+        if (i == T_CHORDS) bloom_process(&a, &b);
         float m = 0.5f * (a + b);
         if (bec_src == NT || bec_src == i) snd_bass += i == T_KICK ? m * kgate : m;
         snd_run += m * (float)fx_am[i][AM_RUNAWAY] * 0.03f;
@@ -645,6 +691,9 @@ static void engine_frame(float *outl, float *outr)
     float padl, padr;
     pad_process(&padl, &padr);
     vu[L_PAD] = pad_g * (1.0f / PAD_G);
+    float chl, chr;
+    chiff_process(&chl, &chr);
+    snd_bass += 0.5f * (chl + chr) * (float)edt[1] * 0.01f * CHIFF_E;       /* the rimshot into the echo: the more washed, the more */
     snd_bass += 0.5f * (padl + padr) * knob(L_PAD, 2) * 2.0f;           /* the bed into the echo: its own amount */
 
     float side = wet * 0.55f, dubl, dubr;
@@ -653,7 +702,7 @@ static void engine_frame(float *outl, float *outr)
     bdub_process(snd_bass, spb, &bdel, &bder);
     /* the echo adds to a mix that is already near the ceiling: the rest gives way a little as it is turned up */
     float cmp = 1.0f - 0.0030f * (float)bec[3];
-    float ml = (l + side + rv + hs + fx + spirit + dubl + drl) * cmp + bdel + padl, mr = (r + side * 0.7f + rv + hs + fx + spirit + dubr + drr) * cmp + bder + padr;
+    float ml = (l + side + rv + hs + fx + spirit + dubl + drl) * cmp + bdel + padl + chl, mr = (r + side * 0.7f + rv + hs + fx + spirit + dubr + drr) * cmp + bder + padr + chr;
     /* DARK: the whole mix under water (two poles) */
     float c = (0.95f - 0.88f * fm_sqrtf(fm_maxf(dark, 0.65f * water))) * (1.0f - tide * (0.45f + 0.5f * murk));
     master_lp[0] += c * (ml - master_lp[0]);
@@ -673,6 +722,10 @@ static void engine_clear(void)
     hs_pos = (float)HAT_N;
     dub_clear();
     pad_g = 0.0f;
+    ch_pos = (float)CHIFF_N; ch_lp[0] = ch_lp[1] = 0.0f;
+    memset(bl_l1, 0, sizeof bl_l1); memset(bl_l2, 0, sizeof bl_l2); memset(bl_l3, 0, sizeof bl_l3);
+    memset(bl_r1, 0, sizeof bl_r1); memset(bl_r2, 0, sizeof bl_r2); memset(bl_r3, 0, sizeof bl_r3);
+    memset(bl_xl, 0, sizeof bl_xl); memset(bl_xr, 0, sizeof bl_xr);
     gv.on = 0;
     call_c = ans_c = 0; ans_quiet = 0; prog = 0;
     memset(mem_n, 0, sizeof mem_n); memset(old_n, 0, sizeof old_n);
