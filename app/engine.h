@@ -36,6 +36,7 @@ typedef struct {
     uint8_t edited[NSLOT];               /* the save's changed scenes: number + 1; 0: free */
     scene_t slot[NSLOT];
     uint8_t pad[4];                      /* PAD: TONE, SWAY, ECHO, LEVEL (kept after everything: a saved song from before still loads) */
+    uint8_t night;                       /* NIGHT: the room next door, 0..100 (in its place DEPTH, now unused, was kept: the sizes before still load) */
 } song_t;
 static song_t song;
 
@@ -368,6 +369,21 @@ static int16_t wow_b[2][WOW_N] PLAT_POOL;
 static int wow_w, grain_left;
 static float wp1, wp2, grain = 1.0f, grain_to = 1.0f, worn_lp[2];
 
+/* NIGHT: the room next door. Four poles down to 3500 .. 600 Hz, a dip in the middle, the level made up */
+static float nt_lp[2][4], nt_lo[2], nt_bd[2];
+static void next_room(float a, float *x)
+{
+    float c = 1.0f - fm_exp2f(-(3500.0f - 2900.0f * a) * (6.2832f / SR) * 1.4427f);
+    for (int ch = 0; ch < 2; ch++) {
+        float y = x[ch];
+        for (int k = 0; k < 4; k++) { nt_lp[ch][k] += c * (y - nt_lp[ch][k]); y = nt_lp[ch][k]; }
+        float hi = y - nt_lo[ch] - 1.43f * nt_bd[ch];                 /* a state-variable filter round 1600 Hz: the notch is low + high */
+        nt_bd[ch] += 0.456f * hi; nt_lo[ch] += 0.456f * nt_bd[ch];
+        float notch = hi + nt_lo[ch];
+        x[ch] = (y * (1.0f - 0.35f * a) + notch * 0.35f * a) * (1.0f - 0.3f * a) * (1.0f + 0.43f * a);
+    }
+}
+
 static void worn(float wear, float *x)            /* x: left, right */
 {
     for (int c = 0; c < 2; c++) wow_b[c][wow_w] = (int16_t)(fm_clampf(x[c], -1.9f, 1.9f) * 16000.0f);
@@ -449,7 +465,7 @@ static void pad_process(float *outl, float *outr)
 static void engine_frame(float *outl, float *outr)
 {
     float spb = SR * 15.0f / (float)song.bpm;            /* samples a sixteenth */
-    float wear = (float)song.wear * 0.01f, dark = (float)song.dark * 0.01f, depth = (float)song.depth * 0.01f;
+    float wear = (float)song.wear * 0.01f, dark = (float)song.dark * 0.01f, depth = 0.55f;              /* the space the sound had at DEPTH 55 */
     float x[NT], s;
     if (tide_dir) {                                      /* TIDE moving by itself, in bars */
         float t = tide + (float)tide_dir / ((float)(16 << song.ttime) * spb);
@@ -718,7 +734,9 @@ static void engine_frame(float *outl, float *outr)
     float c2 = 0.95f - tide * 0.8f;
     dry_lp[0] += c2 * (dl - dry_lp[0]);
     dry_lp[1] += c2 * (dr - dry_lp[1]);
-    float o[2] = {fm_tanhf((master_lp[0] + dry_lp[0]) * 1.6f), fm_tanhf((master_lp[1] + dry_lp[1]) * 1.6f)};
+    float mx[2] = {master_lp[0] + dry_lp[0], master_lp[1] + dry_lp[1]};
+    if (song.night) next_room((float)song.night * 0.01f, mx);
+    float o[2] = {fm_tanhf(mx[0] * 1.6f), fm_tanhf(mx[1] * 1.6f)};
     if (wear > 0.0f) worn(wear, o);
     *outl = o[0] * intro_gain;
     *outr = o[1] * intro_gain;

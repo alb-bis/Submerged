@@ -43,7 +43,7 @@ static uint8_t intro;                 /* 1: playing */
 static uint32_t page_t0;              /* when the page changed: it comes up out of the dark */
 static float page_k = 1.0f;           /* 0..1, how far */
 static uint32_t intro_t0;
-static const char *const GNAME[6] = {"DARK", "DEPTH", "WEAR", "BPM", "DRIFT", "HISS"};
+static const char *const GNAME[6] = {"DARK", "NIGHT", "WEAR", "BPM", "DRIFT", "HISS"};
 static const char *const LNAME[NI] = {"CHORDS", "BASS", "KICK", "HATS", "HISS", "PAD"};
 static const char *const PNAME[NI][4] = {{"TONE", "LENGTH", "THICK", "LEVEL"}, {"TONE", "LENGTH", "HARM", "LEVEL"},
     {"PITCH", "LENGTH", "DRIVE", "LEVEL"}, {"TONE", "LENGTH", "SHAKE", "LEVEL"}, {"TONE", "CRACKLE", "SWAY", "LEVEL"},
@@ -218,7 +218,7 @@ static void song_defaults(void)
     scenes_default();
     scene_req = -1;
     song.loop_bars = 2; song.ttime = 2; song.murk = 50; song.tail = 60;
-    song.dark = 35; song.depth = 55; song.wear = 0; song.drift = 0;
+    song.dark = 35; song.night = 0; song.wear = 0; song.drift = 0;
     pad_defaults();
 }
 
@@ -246,9 +246,11 @@ void app_init(void)
 {
     int got = plat_store_load(OBJ_SETTINGS, &song, sizeof song);
     int old = (int)((__builtin_offsetof(song_t, pad) + 3u) & ~3u);        /* a song saved before PAD: the same, without it */
-    if ((got != (int)sizeof song && got != old) || !song_ok())
+    int old2 = (int)((__builtin_offsetof(song_t, night) + 3u) & ~3u);     /* before NIGHT: without it */
+    if ((got != (int)sizeof song && got != old && got != old2) || !song_ok())
         song_defaults();
-    else if (got == old) pad_defaults();
+    else if (got == old) { pad_defaults(); song.night = 0; }
+    else if (got == old2) song.night = 0;
     song.p[L_HISS][3] = 0;              /* HISS: off at power-on, whatever was saved */
     for (int l = 0; l < 4; l++) {       /* a shape of 0 is MUTE now: what was 0 before is the first step */
         if (song.shape[l] == 0) song.shape[l] = 1;
@@ -567,7 +569,7 @@ static void input(void)
             }
             ui.sel = (uint8_t)((ui.sel + 7 + ds) % 7);
             if (ui.sel == 1) turn(&song.dark, d[EN_ALGO], 2, 0, 100);
-            if (ui.sel == 2) turn(&song.depth, d[EN_ALGO], 2, 0, 100);
+            if (ui.sel == 2) turn(&song.night, d[EN_ALGO], 2, 0, 100);
             if (ui.sel == 3) turn(&song.wear, d[EN_ALGO], 2, 0, 100);
             if (ui.sel == 4) { turn(&song.bpm, d[EN_ALGO], 1, 70, 140); if (d[EN_ALGO]) bpm_to = song.bpm; }
             if (ui.sel == 5) turn(&song.drift, d[EN_ALGO], 5, 0, 100);
@@ -718,11 +720,11 @@ static float line_at(int l, int k, float u, int x, float t)
     return y;
 }
 
-/* a layer's line: its height is the layer's level; DARK dims it, DEPTH leaves a shadow behind */
+/* a layer's line: its height is the layer's level; DARK dims it, the ghost leaves a shadow behind */
 static void wave(int l, int y0, int amp, uint16_t c, float t)
 {
     float v = fm_clampf(vu[l], 0.0f, 1.0f), a = (float)amp * (0.7f + 0.3f * v) * (1.0f - 0.45f * tide);
-    float dark = (float)song.dark * 0.01f, depth = (float)song.depth * 0.01f;
+    float dark = (float)song.dark * 0.01f, depth = 0.55f;
     int lines = l == L_CHORDS ? 1 + (int)(knob(L_CHORDS, 2) * 2.99f) : 1;
     for (int k = lines - (depth > 0.15f ? 0 : 1); k >= 0; k--) {
         int ghost = k == lines, px = 8, py = y0;
@@ -1107,7 +1109,7 @@ static void draw_page(void)
     if (ui.page == PG_REC) { draw_rec(); return; }
     if (ui.page == PG_EDIT) { draw_edit(); return; }
     if (ui.page == PG_HOME) {
-        uint8_t g[6] = {song.dark, song.depth, song.wear, song.bpm, song.drift, song.p[L_HISS][3]};
+        uint8_t g[6] = {song.dark, song.night, song.wear, song.bpm, song.drift, song.p[L_HISS][3]};
         header("SUBMERGED");
         if (tide > 0.005f || tide_dir) {
             txt(70, 23, &FONT_XS, "TIDE", INK);
