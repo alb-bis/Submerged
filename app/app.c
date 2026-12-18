@@ -448,7 +448,7 @@ static void input(void)
         else { step_count = 0; step_left = 0.0f; playing = 1; }
     }
     if (down & 1u << B_HOME) {         /* HOME on HOME: GHOST on, off */
-        if (ui.page == PG_HOME) { ghost = !ghost; ghost_now = ghost; if (ghost) ui.ghost_until = plat_ms() + 2000u; }
+        if (ui.page == PG_HOME) { ghost = !ghost; ghost_now = ghost; ui.ghost_until = plat_ms() + 2000u; }
         page(PG_HOME);
         ui.sel = 0;
     }
@@ -1252,10 +1252,11 @@ static void draw(void)
         band_o = -120 * band;
         draw_page();
         if (plat_ms() < ui.ghost_until && ui.page == PG_HOME) {
-            int w = text_w(&JOST_B, "GHOST");
+            const char *gm = ghost ? "GHOST ON" : "GHOST OFF";
+            int w = text_w(&JOST_B, gm);
             box(120 - w / 2 - 14, 100, w + 28, 36, GROUND);
             box(120 - w / 2 - 14, 100, w + 28, 1, DIM); box(120 - w / 2 - 14, 135, w + 28, 1, DIM);
-            txt(120 - w / 2, 106, &JOST_B, "GHOST", INK);
+            txt(120 - w / 2, 106, &JOST_B, gm, INK);
         }
         if (ui.page != PG_FX && ui.page != PG_GLO && ui.page != PG_ENV && ui.page != PG_ECHO && ui.page != PG_REC && ui.page != PG_EDIT) draw_loopbar();
         cv_blit(0, 120u * (uint32_t)band);

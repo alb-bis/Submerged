@@ -60,10 +60,11 @@ static void pic(int id, float f, int cx, int cy, float t, float ea, uint16_t col
         else for (int i = 0; i < e; i += 2) ln(x0 + 2 * i, cy - 18, x0 + 2 * i, b, DIM);
     } break;
     case PC_TIDE: {                              /* the water */
-        float lv = f * 0.7f + 0.12f * sn(t * 0.13f);
+        float lv = fm_maxf(f * 0.7f + 0.12f * sn(t * 0.13f), 0.0f);
         int top = b + 2 - (int)(lv * 58.0f);
+        if (top > b - 4) top = b - 4;                       /* at 0 the water stays inside its frame */
         box(cx - 44, top, 88, b + 2 - top, RGB(18, 52, 58));
-        for (int i = 0; i <= 40; i++) y[i] = top + (int)(2.0f * sn(t * 0.3f + (float)i * 0.03f));
+        for (int i = 0; i <= 40; i++) { y[i] = top + (int)(2.0f * sn(t * 0.3f + (float)i * 0.03f)); if (y[i] > b - 1) y[i] = b - 1; }
         poly(x0 - 4, y, col);
     } break;
     case PC_TIME: {                              /* a hand round a clock: one turn takes the bars the knob says */
