@@ -204,7 +204,7 @@ static void scenes_default(void)
     song.bpm = bpm_to;
 }
 
-static void pad_defaults(void) { static const uint8_t P[4] = {40, 40, 50, 42}; memcpy(song.pad, P, sizeof P); }
+static void pad_defaults(void) { static const uint8_t P[4] = {40, 40, 50, 100}; memcpy(song.pad, P, sizeof P); }
 
 static void song_defaults(void)
 {
