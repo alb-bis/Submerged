@@ -22,7 +22,7 @@ CHORDS, BASS, KICK, HATS, HISS. All synthesised.
 | HOME, black keys | Eleven small sounds: drop, sonar, bubbles, swell, chime, creak, buoy, clicks, thud, whale, radio |
 | PRESETS elsewhere | Move between layer pages |
 | Layer page | Keys play. K1-K4 shape the sound, ALGORITHM: SHAPE (CHORDS page: the chord type). ARP mutes. OCT: octave |
-| REC | As MemCard's: one bar counted in, then what you play goes into a loop over the sequence; again stops. Dashes under the header show the loop. SEL + REC: 2, 4, 8 or 16 bars. SEL + ARP: undo the last take, once more clear the loop |
+| REC | First press opens the REC page (one bar at a time: the sequences, and your take in red); second starts (one bar counted in); third stops. SELECT turns the bars over. SEL alone, on that page: undo the last take, once more clear the loop. SEL + REC: 2, 4, 8 or 16 bars |
 | LFO | TIDE. K1: depth by hand, K2: bars to sink or rise, K3: MURK, K4: TAIL. LFO again: sink, or rise |
 | SEQ | When the chords' loop is done (four bars at least), chords and bass move to a neighbouring chord of the key, often back home; a chord you play, or a new scene, starts from home. The page follows the bar being played (SELECT looks at another for 4 s). One page, 16 steps a bar, each with its note. White keys set and take steps. A step held: ALGORITHM its note, SELECT its type (chords). SELECT: bar. OCT: length (1, 2, 4 bars). REC: clear |
 | FX | 26 effects and CLEAR. Tap latches, hold is momentary. SELECT: CHORDS, BASS, KICK, HATS, ALL. K1-K4, per target: RUNAWAY (an echo that feeds itself, under a ceiling), RISE (a resonant filter opening over two bars), ORBIT (side-to-side echo through a wandering band), SWELL (the half bar before, backwards) |
