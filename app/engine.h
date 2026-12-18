@@ -471,7 +471,7 @@ static void engine_frame(float *outl, float *outr)
         a *= g; b *= g;
         rise_process(i, &a, &b, pos);
         float m = 0.5f * (a + b);
-        if (i == T_BASS) snd_bass = m;
+        if (bec_src == NT || bec_src == i) snd_bass += m;
         snd_run += m * (float)fx_am[i][AM_RUNAWAY] * 0.03f;
         snd_orb += m * (float)fx_am[i][AM_ORBIT] * 0.05f;
         snd_sw += m * (float)fx_am[i][AM_SWELL] * 0.06f;

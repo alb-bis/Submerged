@@ -306,11 +306,12 @@ static void dub_process(float run, float orb, float sw, float spb, float pos, in
     *outl = nf.out[0]; *outr = nf.out[1];
 }
 
-/* BASS ECHO (SEL again on BASS): a dub echo of its own, four values: TIME, FEED, TONE, SEND. It runs at half the
+/* ECHO (the ARP page): a dub echo of its own, four values: TIME, FEED, TONE, SEND. It runs at half the
  * rate (the bass is dark anyway), so a small buffer holds more than half a second */
 #define BD_N 6144
 static int16_t bd_b[BD_N] PLAT_POOL;
 static uint8_t bec[4] = {50, 55, 40, 0};
+static uint8_t bec_src = 1;                 /* what feeds it: CHORDS, BASS, KICK, HATS, or all (4) */
 static int bd_w, bd_t;
 static float bd_acc, bd_lp, bd_hp, bd_d, bd_y0, bd_y1, bd_wob;
 
