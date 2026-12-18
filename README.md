@@ -6,7 +6,7 @@ Status: early draft. It runs in the fm1-base simulator, and 0.4.1 has been tried
 
 ## Layers
 
-CHORDS, BASS, KICK, HATS, HISS. All synthesised.
+CHORDS, BASS, KICK, HATS, HISS, and PAD. All synthesised. PAD has no row in HOME: it is a bed under everything, the notes of the playing chord folded into one octave, pure sines, dark and slow, that dips and retunes when the chord changes. It is on the SEL pages (SELECT after HISS): K1 TONE, K2 SWAY, K3 ECHO (how much goes into the echo's input), K4 LEVEL (0 is off). It is kept with SAVE; a song saved before PAD still loads, with PAD at its defaults.
 
 ## Controls
 

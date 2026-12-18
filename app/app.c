@@ -43,9 +43,10 @@ static uint32_t page_t0;              /* when the page changed: it comes up out 
 static float page_k = 1.0f;           /* 0..1, how far */
 static uint32_t intro_t0;
 static const char *const GNAME[6] = {"DARK", "DEPTH", "WEAR", "BPM", "DRIFT", "HISS"};
-static const char *const LNAME[NL] = {"CHORDS", "BASS", "KICK", "HATS", "HISS"};
-static const char *const PNAME[NL][4] = {{"TONE", "LENGTH", "THICK", "LEVEL"}, {"TONE", "LENGTH", "HARM", "LEVEL"},
-    {"PITCH", "LENGTH", "DRIVE", "LEVEL"}, {"TONE", "LENGTH", "SHAKE", "LEVEL"}, {"TONE", "CRACKLE", "SWAY", "LEVEL"}};
+static const char *const LNAME[NI] = {"CHORDS", "BASS", "KICK", "HATS", "HISS", "PAD"};
+static const char *const PNAME[NI][4] = {{"TONE", "LENGTH", "THICK", "LEVEL"}, {"TONE", "LENGTH", "HARM", "LEVEL"},
+    {"PITCH", "LENGTH", "DRIVE", "LEVEL"}, {"TONE", "LENGTH", "SHAKE", "LEVEL"}, {"TONE", "CRACKLE", "SWAY", "LEVEL"},
+    {"TONE", "SWAY", "ECHO", "LEVEL"}};
 
 void app_say(const char *a, const char *b)
 {
@@ -202,6 +203,8 @@ static void scenes_default(void)
     song.bpm = bpm_to;
 }
 
+static void pad_defaults(void) { static const uint8_t P[4] = {40, 40, 50, 42}; memcpy(song.pad, P, sizeof P); }
+
 static void song_defaults(void)
 {
     static const uint8_t P[NL][4] = {{45, 40, 50, 70}, {30, 45, 30, 70}, {30, 45, 35, 75}, {55, 35, 40, 45},
@@ -215,6 +218,7 @@ static void song_defaults(void)
     scene_req = -1;
     song.loop_bars = 2; song.ttime = 2; song.murk = 50; song.tail = 60;
     song.dark = 35; song.depth = 55; song.wear = 0; song.drift = 0;
+    pad_defaults();
 }
 
 static int song_ok(void)
@@ -239,8 +243,11 @@ static int song_ok(void)
 
 void app_init(void)
 {
-    if (plat_store_load(OBJ_SETTINGS, &song, sizeof song) != (int)sizeof song || !song_ok())
+    int got = plat_store_load(OBJ_SETTINGS, &song, sizeof song);
+    int old = (int)((__builtin_offsetof(song_t, pad) + 3u) & ~3u);        /* a song saved before PAD: the same, without it */
+    if ((got != (int)sizeof song && got != old) || !song_ok())
         song_defaults();
+    else if (got == old) pad_defaults();
     song.p[L_HISS][3] = 0;              /* HISS: off at power-on, whatever was saved */
     for (int l = 0; l < 4; l++) {       /* a shape of 0 is MUTE now: what was 0 before is the first step */
         if (song.shape[l] == 0) song.shape[l] = 1;
@@ -344,7 +351,7 @@ static void chord_turn(int32_t d)
 static void play_key(int k)
 {
     int l = ui.layer, note = 1;
-    if (l == L_HISS) return;
+    if (l == L_HISS || l == L_PAD) return;
     if (l < 2) note = (l == L_CHORDS ? 41 : 29) + k + 12 * ui.oct;      /* F2 and F1 on the first key */
     static const uint8_t WHITE[16] = PLAT_WHITE_KEYS;
     for (int i = 0; l < 2 && i < 16; i++)
@@ -464,7 +471,7 @@ static void input(void)
     if (down & 1u << B_ARP && !(btn >> B_SEL & 1u)) page(ui.page == PG_ECHO ? PG_HOME : PG_ECHO);
     if (down & 1u << B_FX) page(ui.page == PG_FX ? PG_HOME : PG_FX);
     if (down & 1u << B_SEQ) {
-        if (ui.layer == L_HISS) ui.layer = L_CHORDS;
+        if (ui.layer == L_HISS || ui.layer == L_PAD) ui.layer = L_CHORDS;
         page(ui.page == PG_SEQ ? PG_LAYER : PG_SEQ);
         ui.bar = 0; ui.held = -1;
     }
@@ -523,7 +530,7 @@ static void input(void)
             app_say("SCENE", n < 9 ? num + 1 : num);
             if (!playing) { scene_go(); song.bpm = bpm_to; }
         } else if (dp) {                     /* elsewhere: the layer */
-            int n = ui.page == PG_SEQ ? 4 : NL;
+            int n = ui.page == PG_SEQ ? 4 : ui.page == PG_LAYER ? NI : NL;
             ui.layer = (uint8_t)((ui.layer + n + dp) % n);
             ui.bar = 0; ui.held = -1;
         }
@@ -561,12 +568,12 @@ static void input(void)
             if (ui.sel == 6) turn(&song.p[L_HISS][3], d[EN_ALGO], 2, 0, 100);
             if (ui.sel == 0) chord_turn(d[EN_ALGO]);        /* nothing selected: the chord */
         } else {
-            if (ui.page == PG_LAYER && ds) { ui.layer = (uint8_t)((ui.layer + NL + ds) % NL); }   /* SELECT: the instrument */
+            if (ui.page == PG_LAYER && ds) { ui.layer = (uint8_t)((ui.layer + NI + ds) % NI); }   /* SELECT: the instrument */
             for (int k = 0; k < 4; k++)
-                turn(&song.p[ui.layer][k], d[EN_K1 + k], 2, 0, 100);
+                turn(ui.layer == L_PAD ? &song.pad[k] : &song.p[ui.layer][k], d[EN_K1 + k], 2, 0, 100);
             if (!(ui.page == PG_SEQ && ui.held >= 0)) {
                 if (ui.layer == L_CHORDS) chord_turn(d[EN_ALGO]);
-                else if (ui.layer != L_HISS) shape_turn(ui.layer, d[EN_ALGO]);
+                else if (ui.layer != L_HISS && ui.layer != L_PAD) shape_turn(ui.layer, d[EN_ALGO]);
             }
         }
         if (ui.page == PG_SEQ) {      /* one page: a white key sets or takes a step; held, ALGORITHM its note, SELECT its type */
@@ -644,7 +651,7 @@ static void input(void)
 void app_input_only(void) { if (!intro) input(); }
 
 /* ----------------------------------------------------------------- screen --- */
-static const uint16_t LCOL[NL] = {INK, RGB(79, 138, 139), RUST, RGB(169, 164, 143), RGB(96, 104, 108)};
+static const uint16_t LCOL[NI] = {INK, RGB(79, 138, 139), RUST, RGB(169, 164, 143), RGB(96, 104, 108), RGB(96, 126, 150)};
 
 static int band_o;                       /* the band being drawn: screen y = y + band_o */
 static uint16_t fade(uint16_t c, float k);
@@ -693,6 +700,8 @@ static float line_at(int l, int k, float u, int x, float t)
             float metal = (x / 2) & 1 ? 1.0f : -1.0f;
             y = (noisy + (metal - noisy) * shape(l)) * (1.0f - w);
         }
+    } else if (l == L_PAD) {                       /* slow, soft: it is not a thing to look at */
+        y = 0.5f * fm_sin_turns(FRAC(u * 1.7f + t * 0.06f)) + 0.3f * fm_sin_turns(FRAC(u * 2.9f - t * 0.045f + 0.3f));
     } else {
         uint32_t h = (uint32_t)(x * 7919 + (int)(t * 12.0f) * 104729);
         h ^= h >> 7; h *= 2654435761u;
@@ -1109,10 +1118,10 @@ static void draw_page(void)
         header(LNAME[ui.layer]);
         if (song.mute >> ui.layer & 1u) txt(8, 28, &FONT_XS, "MUTED  (SHAPE 0)", RUST);
         wave(ui.layer, 114, 70, LCOL[ui.layer], t);
-        txt(8, 190, &FONT_XS, ui.layer == L_HISS ? "SELECT: INSTRUMENT" : "SELECT: INSTRUMENT   SEQ: STEPS", SOFT);
+        txt(8, 190, &FONT_XS, ui.layer >= L_HISS ? "SELECT: INSTRUMENT" : "SELECT: INSTRUMENT   SEQ: STEPS", SOFT);
         if (ui.layer == L_CHORDS) { txt(160, 28, &FONT_XS, "CHORD", SOFT); txt(208, 28, &FONT_XS, TN[ui.type], INK); }
-        else if (ui.layer != L_HISS) { txt(160, 28, &FONT_XS, ui.layer == L_HATS ? "DIRT" : "SHAPE", SOFT); number(208, 28, &FONT_XS, song.shape[ui.layer], INK); }
-        bars4(PNAME[ui.layer], song.p[ui.layer]);
+        else if (ui.layer < L_HISS) { txt(160, 28, &FONT_XS, ui.layer == L_HATS ? "DIRT" : "SHAPE", SOFT); number(208, 28, &FONT_XS, song.shape[ui.layer], INK); }
+        bars4(PNAME[ui.layer], ui.layer == L_PAD ? song.pad : song.p[ui.layer]);
     } else if (ui.page == PG_TIDE) {
         static const char *const TT[5] = {"1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS"};
         static const char *const K[4] = {"TIDE", "TIME", "MURK", "TAIL"};

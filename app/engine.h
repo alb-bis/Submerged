@@ -6,7 +6,7 @@
 #define SR 22050.0f
 #define NSTEP 128                        /* 8 bars */
 #define NLOOP 256                        /* REC's loop: 16 bars at most */
-enum { L_CHORDS, L_BASS, L_KICK, L_HATS, L_HISS, NL };
+enum { L_CHORDS, L_BASS, L_KICK, L_HATS, L_HISS, NL, L_PAD = NL, NI };   /* NI: what SEL pages through; PAD has no row in HOME */
 #include "fx.h"
 #include "cut.h"
 
@@ -35,11 +35,12 @@ typedef struct {
     uint8_t scene, flags;                /* the one in step, stype and bars; its flags */
     uint8_t edited[NSLOT];               /* the save's changed scenes: number + 1; 0: free */
     scene_t slot[NSLOT];
+    uint8_t pad[4];                      /* PAD: TONE, SWAY, ECHO, LEVEL (kept after everything: a saved song from before still loads) */
 } song_t;
 static song_t song;
 
 /* what the screen reads */
-static volatile float vu[NL];
+static volatile float vu[NI];
 static volatile uint32_t now_step;
 static volatile uint8_t playing;
 /* what the UI asks: a note to sound now */
@@ -80,7 +81,7 @@ static float morph(float p, float m)
 }
 static float shape(int l) { return (float)song.shape[l] * 0.01f * (1.0f - 0.85f * tide); }   /* to the sine, sinking */
 static float midi_hz(int n) { return 440.0f * fm_exp2f((float)(n - 69) / 12.0f); }
-static float knob(int l, int k) { return (float)song.p[l][k] * 0.01f; }
+static float knob(int l, int k) { return (float)(l == L_PAD ? song.pad[k] : song.p[l][k]) * 0.01f; }
 static uint32_t loop_at(uint32_t s) { return (s + 256u - song.loop_org) % (16u * song.loop_bars); }
 
 #define ECHO_N 16384                     /* 0.74 s: three sixteenths at 70 BPM and more */
@@ -346,6 +347,54 @@ static float deep(float d, float lo, float mid, float hi)
 }
 
 /* one stereo sample at 22050 Hz */
+/* PAD: a bed under everything. The playing chord's own notes, folded into one octave (130-247 Hz), pure sines, two a
+ * cent apart for each, dark, with a slow breath. On a new chord it dips, retunes and comes back. TONE, SWAY, ECHO (how much
+ * goes to the echo's input), LEVEL. After the song's ears: it is never loud */
+#define PAD_G 0.0173f
+static float pad_ph[8], pad_inc[4], pad_g, pad_a, pad_lfo[4], pad_lg[4] = {1.0f, 1.0f, 1.0f, 1.0f}, pad_hp[2], pad_lp[2][4], pad_c = 0.3f;
+static uint8_t pad_pc[4] = {255, 255, 255, 255};
+static uint32_t pad_n;
+static void pad_process(float *outl, float *outr)
+{
+    float pv = knob(L_PAD, 3);
+    pad_g += (pv * pv * PAD_G * (playing ? 1.0f : 0.0f) * intro_gain - pad_g) * 0.00015f;
+    *outl = *outr = 0.0f;
+    if (pad_g < 1e-6f) return;
+    if (!(pad_n++ & 31u)) {                                   /* the slow things, every 32 frames */
+        static const float RATE[4] = {0.031f, 0.047f, 0.062f, 0.079f};
+        for (int n = 0; n < 4; n++) {
+            pad_lfo[n] = FRAC(pad_lfo[n] + 32.0f * RATE[n] / SR);
+            pad_lg[n] = 1.0f + knob(L_PAD, 1) * 0.3f * fm_sin_turns(pad_lfo[n]);
+        }
+        float x = 6.2832f * (450.0f + knob(L_PAD, 0) * 1000.0f) * 2.3f / SR;
+        pad_c = x / (1.0f + x);                               /* four poles in a row: the corner is lower than each */
+    }
+    uint8_t want[4];
+    int same = 1;
+    for (int n = 0; n < 4; n++) { want[n] = (uint8_t)((last_n + CHORD[last_t][n]) % 12); same &= want[n] == pad_pc[n]; }
+    if (!same) {
+        pad_a -= 1.0f / (0.5f * SR);
+        if (pad_a <= 0.0f) {
+            pad_a = 0.0f;
+            for (int n = 0; n < 4; n++) { pad_pc[n] = want[n]; pad_inc[n] = midi_hz(48 + want[n]) / SR; }
+        }
+    } else if (pad_a < 1.0f) pad_a = fm_minf(1.0f, pad_a + 1.0f / (1.0f * SR));
+    float l = 0.0f, r = 0.0f;
+    for (int n = 0; n < 4; n++) {
+        pad_ph[2 * n] = FRAC(pad_ph[2 * n] + pad_inc[n] * 0.99942f);
+        pad_ph[2 * n + 1] = FRAC(pad_ph[2 * n + 1] + pad_inc[n] * 1.00058f);
+        float a = fm_sin_turns(pad_ph[2 * n]), b = fm_sin_turns(pad_ph[2 * n + 1]);
+        l += pad_lg[n] * (a + 0.4f * b); r += pad_lg[n] * (b + 0.4f * a);
+    }
+    pad_hp[0] += 0.03f * (l - pad_hp[0]); pad_hp[1] += 0.03f * (r - pad_hp[1]);
+    l -= pad_hp[0]; r -= pad_hp[1];
+    for (int k = 0; k < 4; k++) {
+        pad_lp[0][k] += pad_c * (l - pad_lp[0][k]); l = pad_lp[0][k];
+        pad_lp[1][k] += pad_c * (r - pad_lp[1][k]); r = pad_lp[1][k];
+    }
+    *outl = l * pad_g * pad_a; *outr = r * pad_g * pad_a;
+}
+
 static void engine_frame(float *outl, float *outr)
 {
     float spb = SR * 15.0f / (float)song.bpm;            /* samples a sixteenth */
@@ -592,13 +641,17 @@ static void engine_frame(float *outl, float *outr)
         hs = ((hiss_lp - hiss_lp2) * 0.08f * sway + crack * 0.12f) * knob(L_HISS, 3) * 1.6f * (pump * 0.6f + 0.4f) * hiss_g;
     }
     vu[L_HISS] = fm_maxf(fm_fabsf(hs) * 8.0f, vu[L_HISS] * 0.99975f);
+    float padl, padr;
+    pad_process(&padl, &padr);
+    vu[L_PAD] = pad_g * (1.0f / PAD_G);
+    snd_bass += 0.5f * (padl + padr) * knob(L_PAD, 2) * 2.0f;           /* the bed into the echo: its own amount */
 
     float side = wet * 0.55f, dubl, dubr;
     dub_process(snd_run, snd_orb, snd_sw, spb, pos, (int)(now_step / 8u), &dubl, &dubr);
     float bde = bdub_process(snd_bass, spb);
     /* the echo adds to a mix that is already near the ceiling: the rest gives way a little as it is turned up */
     float cmp = 1.0f - 0.0030f * (float)bec[3];
-    float ml = (l + side + rv + hs + fx + spirit + dubl + drl) * cmp + bde, mr = (r + side * 0.7f + rv + hs + fx + spirit + dubr + drr) * cmp + bde;
+    float ml = (l + side + rv + hs + fx + spirit + dubl + drl) * cmp + bde + padl, mr = (r + side * 0.7f + rv + hs + fx + spirit + dubr + drr) * cmp + bde + padr;
     /* DARK: the whole mix under water (two poles) */
     float c = (0.95f - 0.88f * fm_sqrtf(fm_maxf(dark, 0.65f * water))) * (1.0f - tide * (0.45f + 0.5f * murk));
     master_lp[0] += c * (ml - master_lp[0]);
@@ -617,6 +670,7 @@ static void engine_clear(void)
     vc.env = vb.env = vk.env = vh.env = 0.0f;
     hs_pos = (float)HAT_N;
     dub_clear();
+    pad_g = 0.0f;
     gv.on = 0;
     call_c = ans_c = 0; ans_quiet = 0; prog = 0;
     memset(mem_n, 0, sizeof mem_n); memset(old_n, 0, sizeof old_n);
