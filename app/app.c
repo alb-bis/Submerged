@@ -860,6 +860,8 @@ static void draw_env(void)
     txt(8, 222, &FONT_XS, "ENV OR HOME: EXIT", SOFT);
 }
 
+static uint32_t echo_hit[2];            /* when the source last played: the rings start there */
+
 /* ECHO (ARP): one dub echo for what you pick, with its four values */
 static void draw_echo(void)
 {
@@ -872,16 +874,31 @@ static void draw_echo(void)
         txt(x + (45 - text_w(&FONT_XS, TO[i])) / 2, 6, &FONT_XS, TO[i], i == bec_src ? C_BLACK : SOFT);
     }
     txt(8, 30, &FONT_XS, "SELECT: WHAT FEEDS THE ECHO", SOFT);
-    /* the repeats: one hit, then each one lower (FEED), darker (TONE), as far apart as TIME says */
-    float gap = 18.0f + 22.0f * (float)(bec[0] * 4 / 101), fb = 0.1f + 0.78f * (float)bec[1] * 0.01f;
-    float h = 70.0f * (0.2f + 0.8f * (float)bec[3] * 0.01f), tone = 0.25f + 0.75f * (float)bec[2] * 0.01f, k = 1.0f;
+    /* the repeats, as rings from the centre: the source hits, and each repeat is a ring, as far in time as TIME says,
+       lower with FEED, darker with TONE */
+    uint32_t now = plat_ms();
+    float gap = 15000.0f / (float)song.bpm * (float)(1 + bec[0] * 4 / 101), fb = 0.1f + 0.78f * (float)bec[1] * 0.01f;
+    float send = 0.2f + 0.8f * (float)bec[3] * 0.01f, tone = 0.25f + 0.75f * (float)bec[2] * 0.01f;
     uint16_t base = bec_src < NT ? LCOL[bec_src] : INK;
-    for (int n = 0; n < 7; n++, k *= fb) {
-        int x = 16 + (int)(gap * (float)n), hh = (int)(h * k);
-        if (x > 230) break;
-        if (hh < 1) hh = 1;
-        box(x, 140 - hh / 2, 5, hh, fade(base, n ? (0.3f + 0.7f * tone) * (1.0f - 0.08f * (float)n) : 1.0f));
+    for (int h = 0; h < 2; h++) {
+        if (!echo_hit[h]) continue;
+        float amp = send;
+        for (int n = 0; n < 7; n++, amp *= fb) {
+            float age = ((float)(now - echo_hit[h]) - gap * (float)n) / 1300.0f;
+            if (age < 0.0f || age > 1.0f) continue;
+            float r = 6.0f + age * 100.0f, k = amp * 1.3f;
+            if (k > 1.0f) k = 1.0f;
+            uint16_t c = fade(base, k * (1.0f - 0.7f * age) * (0.45f + 0.55f * tone * (1.0f - 0.06f * (float)n)));
+            int px = 0, py = 0;
+            for (int s = 0; s <= 32; s++) {
+                float u = (float)s / 32.0f;
+                int x = 120 + (int)(r * fm_sin_turns(FRAC(u + 0.25f))), y = 118 + (int)(r * fm_sin_turns(u));
+                if (s) cv_line(px, py + band_o, x, y + band_o, fc(c));
+                px = x; py = y;
+            }
+        }
     }
+    box(118, 116, 5, 5, base);
     bars4(EN, bec);
     txt(8, 188, &FONT_XS, "ARP OR HOME: EXIT", SOFT);
 }
@@ -1090,6 +1107,12 @@ void app_frame(void)
     if (cpu > ui.cpu_next) ui.cpu_next = cpu;
     if (cpu > ui.cpu_peak) ui.cpu_peak = cpu;
     if (now - ui.peak_at >= 2000u) { ui.peak_at = now; ui.cpu_peak = ui.cpu_next; ui.cpu_next = 0; }
+    {   /* the echo page: the source's hits start the rings */
+        static float pv;
+        float v = bec_src < NT ? vu[bec_src] : fm_maxf(fm_maxf(vu[0], vu[1]), fm_maxf(vu[2], vu[3]));
+        if (v > pv + 0.05f && now - echo_hit[1] > 200u) { echo_hit[0] = echo_hit[1]; echo_hit[1] = now; }
+        pv = v;
+    }
     if (page_k < 1.0f) ui.redraw = 1;
     if (ui.redraw || plat_ms() - last >= 50u) {
         ui.redraw = 0;
