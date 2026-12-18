@@ -680,6 +680,7 @@ static uint16_t fade(uint16_t c, float k)      /* towards the ground: DARK and t
     r = R + (int)((float)(r - R) * k); g = G + (int)((float)(g - G) * k); b = B + (int)((float)(b - B) * k);
     return (uint16_t)(r << 11 | g << 5 | b);
 }
+#include "pics.h"
 
 /* one point of a layer's line, -1..1: SHAPE and its knobs, and for the drums the steps as written */
 static float line_at(int l, int k, float u, int x, float t)
@@ -848,27 +849,26 @@ static void draw_env(void)
         else box(x, 20, 45, 2, DIM);
         txt(x + (45 - text_w(&FONT_XS, TO[i])) / 2, 6, &FONT_XS, TO[i], i == ui.cut_to ? C_BLACK : SOFT);
     }
-    txt(8, 30, &FONT_XS, "SELECT: WHICH    CUTS IN HZ", SOFT);
-    for (int k = 0; k < 4; k++) {
-        txt(62 + 45 * k, 48, &FONT_XS, KN[k], SOFT);
-        txt(62 + 45 * k, 60, &FONT_XS, COL[k], INK);
+    int tg = ui.cut_to < NT ? ui.cut_to : 0;
+    float t = (float)plat_ms() * 0.001f, ea = (float)(plat_ms() % 1600u) * 0.001f;
+    int hi = cut_hi[tg], lo = cut_lo[tg];
+    qframe(26, COL);
+    qpic(26, 0, PC_ATT, (float)cut_att[tg] * 0.01f, t, ea, LCOL[tg]);
+    qpic(26, 1, PC_RESO, (float)cut_res[tg] * 0.01f, t, ea, LCOL[tg]);
+    qpic(26, 2, PC_HI, hi ? 0.9f - 0.75f * (float)(hi - 1) / (float)(NHI - 2) : 1.0f, t, ea, LCOL[tg]);
+    qpic(26, 3, PC_LO, lo ? 0.05f + 0.7f * (float)(lo - 1) / (float)(NLO - 2) : 0.0f, t, ea, LCOL[tg]);
+    for (int k = 0; k < 4; k++) {            /* the values: HI CUT and LO CUT in Hz */
+        int x = 6 + 59 * k, v = k == 0 ? cut_att[tg] : k == 1 ? cut_res[tg] : k == 2 ? hi : lo;
+        int n = k < 2 ? 100 : (k == 2 ? NHI : NLO) - 1;
+        txt(x, 204, &FONT_XS, COL[k], INK);
+        if (k < 2) number(x, 217, &FONT_XS, v, SOFT);
+        else if (v) number(x, 217, &FONT_XS, k == 2 ? HI_HZ[v] : LO_HZ[v], SOFT);
+        else txt(x, 217, &FONT_XS, "OFF", SOFT);
+        box(x, 232, 52, 4, DIM);
+        box(x, 232, 52 * v / n, 4, RUST);
     }
-    for (int i = 0; i < NT; i++) {
-        int y = 84 + 34 * i, sel = ui.cut_to == i || ui.cut_to == NT;
-        if (sel) box(4, y - 6, 232, 30, DIM);
-        txt(8, y, &FONT_XS, TO[i], sel ? INK : SOFT);
-        for (int k = 0; k < 4; k++) {
-            int x = 62 + 45 * k;
-            int v = k == 0 ? cut_att[i] : k == 1 ? cut_res[i] : k == 2 ? cut_hi[i] : cut_lo[i];
-            int n = k < 2 ? 100 : (k == 2 ? NHI : NLO) - 1;
-            if (k < 2) number(x, y - 3, &FONT_B, v, sel ? INK : SOFT);
-            else if (v) number(x, y - 3, &FONT_B, k == 2 ? HI_HZ[v] : LO_HZ[v], sel ? INK : SOFT);
-            else txt(x, y - 3, &FONT_B, "OFF", SOFT);
-            box(x, y + 17, 38, 3, sel ? C_BLACK : DIM);
-            box(x, y + 17, 38 * v / n, 3, RUST);
-        }
-    }
-    txt(8, 222, &FONT_XS, "ENV OR HOME: EXIT", SOFT);
+    txt(8, 190, &FONT_XS, "SELECT: WHICH", SOFT);
+    txt(232 - text_w(&FONT_XS, "ENV OR HOME: EXIT"), 190, &FONT_XS, "ENV OR HOME: EXIT", SOFT);
 }
 
 static uint32_t echo_hit[2];            /* when the source last played: the rings start there */
@@ -884,33 +884,20 @@ static void draw_echo(void)
         else box(x, 20, 45, 2, DIM);
         txt(x + (45 - text_w(&FONT_XS, TO[i])) / 2, 6, &FONT_XS, TO[i], i == bec_src ? C_BLACK : SOFT);
     }
-    txt(8, 30, &FONT_XS, "SELECT: WHAT FEEDS THE ECHO", SOFT);
-    /* the repeats, as rings from the centre: the source hits, and each repeat is a ring, as far in time as TIME says,
-       lower with FEED, darker with TONE */
-    uint32_t now = plat_ms();
-    float gap = 15000.0f / (float)song.bpm * (float)(1 + bec[0] * 4 / 101), fb = 0.1f + 0.78f * (float)bec[1] * 0.01f;
-    float send = 0.2f + 0.8f * (float)bec[3] * 0.01f, tone = 0.25f + 0.75f * (float)bec[2] * 0.01f;
     uint16_t base = bec_src < NT ? LCOL[bec_src] : INK;
-    for (int h = 0; h < 2; h++) {
-        if (!echo_hit[h]) continue;
-        float amp = send;
-        for (int n = 0; n < 7; n++, amp *= fb) {
-            float age = ((float)(now - echo_hit[h]) - gap * (float)n) / 1300.0f;
-            if (age < 0.0f || age > 1.0f) continue;
-            float r = 6.0f + age * 100.0f, k = amp * 1.3f;
-            int cx0 = 120 + (int)((n & 1 ? 1.0f : -1.0f) * (float)bec[4] * 0.22f * (n ? 1.0f : 0.0f));   /* CROSS: the repeats lean to one side, then the other */
-            if (k > 1.0f) k = 1.0f;
-            uint16_t c = fade(base, k * (1.0f - 0.7f * age) * (0.45f + 0.55f * tone * (1.0f - 0.06f * (float)n)));
-            int px = 0, py = 0;
-            for (int s = 0; s <= 32; s++) {
-                float u = (float)s / 32.0f;
-                int x = cx0 + (int)(r * fm_sin_turns(FRAC(u + 0.25f))), y = 118 + (int)(r * fm_sin_turns(u));
-                if (s) cv_line(px, py + band_o, x, y + band_o, fc(c));
-                px = x; py = y;
-            }
-        }
+    float t = (float)plat_ms() * 0.001f, ea = (float)(plat_ms() % 1600u) * 0.001f;
+    qframe(26, EN[ui.epage]);
+    if (!ui.epage) {
+        qpic(26, 0, PC_ETIME, (float)(bec[0] * 4 / 101) / 3.0f, t, ea, base);
+        qpic(26, 1, PC_FEED, (float)bec[1] * 0.01f, t, ea, base);
+        qpic(26, 2, PC_ETONE, (float)bec[2] * 0.01f, t, ea, base);
+        qpic(26, 3, PC_SEND, (float)bec[3] * 0.01f, t, ea, base);
+    } else {
+        qpic(26, 0, PC_CROSS, (float)bec[4] * 0.01f, t, ea, base);
+        qpic(26, 1, PC_WOB, (float)bec[5] * 0.01f, t, ea, base);
+        qpic(26, 2, PC_VOICE, (float)bec[6] * 0.01f, t, ea, base);
+        qpic(26, 3, PC_REV, (float)bec[7] * 0.01f, t, ea, base);
     }
-    box(118, 116, 5, 5, base);
     bars4(EN[ui.epage], bec + ui.epage * 4);
     txt(8, 188, &FONT_XS, "ARP OR HOME: EXIT", SOFT);
     txt(232 - text_w(&FONT_XS, ui.epage ? "PRESETS: 2/2" : "PRESETS: 1/2"), 188, &FONT_XS, ui.epage ? "PRESETS: 2/2" : "PRESETS: 1/2", INK);
@@ -1036,16 +1023,6 @@ static void draw_glo(void)
 
 /* EDIT: four small pictures, one a knob. They start on each chord hit; with none playing they run by themselves */
 static uint32_t ed_hit;
-static void ring(int cx, int cy, float r, uint16_t c)
-{
-    int px = 0, py = 0;
-    for (int s = 0; s <= 24; s++) {
-        float u = (float)s / 24.0f;
-        int x = cx + (int)(r * fm_sin_turns(FRAC(u + 0.25f))), y = cy + (int)(r * fm_sin_turns(u));
-        if (s) cv_line(px, py + band_o, x, y + band_o, fc(c));
-        px = x; py = y;
-    }
-}
 static void draw_edit(void)
 {
     static const char *const EN[4] = {"CHIFF", "HAZE", "BLOOM", "TUNE"};
@@ -1212,28 +1189,31 @@ static void draw_page(void)
         }
     } else if (ui.page == PG_LAYER) {
         header(LNAME[ui.layer]);
-        if (song.mute >> ui.layer & 1u) txt(8, 28, &FONT_XS, "MUTED  (SHAPE 0)", RUST);
-        wave(ui.layer, 114, 70, LCOL[ui.layer], t);
-        txt(8, 190, &FONT_XS, ui.layer >= L_HISS ? "SELECT: INSTRUMENT" : "SELECT: INSTRUMENT   SEQ: STEPS", SOFT);
-        if (ui.layer == L_CHORDS) { txt(160, 28, &FONT_XS, "CHORD", SOFT); txt(208, 28, &FONT_XS, TN[ui.type], INK); }
-        else if (ui.layer < L_HISS) { txt(160, 28, &FONT_XS, ui.layer == L_HATS ? "DIRT" : "SHAPE", SOFT); number(208, 28, &FONT_XS, song.shape[ui.layer], INK); }
-        bars4(PNAME[ui.layer], ui.layer == L_PAD ? song.pad : song.p[ui.layer]);
+        static const uint8_t PIC[NI][4] = {
+            {PC_WAVE, PC_LEN, PC_THICK, PC_LEVEL}, {PC_LP, PC_LEN, PC_HARM, PC_LEVEL}, {PC_PITCH, PC_LEN, PC_DRIVE, PC_LEVEL},
+            {PC_LP, PC_LEN, PC_SHAKE, PC_LEVEL}, {PC_LP, PC_CRK, PC_SWAY, PC_LEVEL}, {PC_LP, PC_SWAY, PC_SEND, PC_LEVEL}};
+        const uint8_t *pv = ui.layer == L_PAD ? song.pad : song.p[ui.layer];
+        float ea = (float)(plat_ms() % 1600u) * 0.001f;
+        qframe(26, PNAME[ui.layer]);
+        for (int k = 0; k < 4; k++) qpic(26, k, PIC[ui.layer][k], (float)pv[k] * 0.01f, t, ea, LCOL[ui.layer]);
+        txt(8, 190, &FONT_XS, ui.layer >= L_HISS ? "SELECT: LAYER" : "SEL: LAYER  SEQ: STEPS", SOFT);
+        if (song.mute >> ui.layer & 1u) txt(232 - text_w(&FONT_XS, "MUTED"), 190, &FONT_XS, "MUTED", RUST);
+        else if (ui.layer == L_CHORDS) { txt(232 - text_w(&FONT_XS, TN[ui.type]), 190, &FONT_XS, TN[ui.type], INK); txt(232 - text_w(&FONT_XS, TN[ui.type]) - text_w(&FONT_XS, "CHORD") - 4, 190, &FONT_XS, "CHORD", SOFT); }
+        else if (ui.layer < L_HISS) { const char *sh = ui.layer == L_HATS ? "DIRT" : "SHAPE"; number(220, 190, &FONT_XS, song.shape[ui.layer], INK); txt(216 - text_w(&FONT_XS, sh), 190, &FONT_XS, sh, SOFT); }
+        bars4(PNAME[ui.layer], pv);
     } else if (ui.page == PG_TIDE) {
         static const char *const TT[5] = {"1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS"};
         static const char *const K[4] = {"TIDE", "TIME", "MURK", "TAIL"};
         uint8_t v[4] = {(uint8_t)(tide * 100.0f + 0.5f), (uint8_t)(song.ttime * 25), song.murk, song.tail};
         header("TIDE");
-        txt(8, 26, &FONT_XS, tide_dir > 0 ? "SINKING" : tide_dir < 0 ? "RISING" : "LFO: SINK / RISE", SOFT);
-        txt(232 - text_w(&FONT_XS, TT[song.ttime]), 26, &FONT_XS, TT[song.ttime], INK);
-        int water = 182 - (int)(tide * 138.0f);
-        box(0, water, 240, 188 - water, RGB(12, 30, 40));
-        for (int l = 0; l < NL; l++)
-            wave(l, 58 + 27 * l, 10, LCOL[l], t);
-        for (int x = 0, py = water; x <= 240; x += 4) {          /* the surface */
-            int ny = water + (int)(3.0f * fm_sin_turns(FRAC((float)x * 0.012f + t * 0.35f)));
-            if (x) cv_line(x - 4, py + band_o, x, ny + band_o, fc(RGB(120, 190, 190)));
-            py = ny;
-        }
+        float ea = (float)(plat_ms() % 1600u) * 0.001f;
+        qframe(26, K);
+        qpic(26, 0, PC_TIDE, tide, t, ea, RGB(120, 190, 190));
+        qpic(26, 1, PC_TIME, (float)song.ttime * 0.25f, t, ea, INK);
+        qpic(26, 2, PC_MURK, (float)song.murk * 0.01f, t, ea, INK);
+        qpic(26, 3, PC_TAIL, (float)song.tail * 0.01f, t, ea, RUST);
+        txt(8, 190, &FONT_XS, tide_dir > 0 ? "SINKING" : tide_dir < 0 ? "RISING" : "LFO: SINK / RISE", SOFT);
+        txt(232 - text_w(&FONT_XS, TT[song.ttime]), 190, &FONT_XS, TT[song.ttime], INK);
         bars4(K, v);
         box(65, 217, 52, 14, GROUND);        /* TIME reads in bars */
         txt(65, 217, &FONT_XS, TT[song.ttime], SOFT);

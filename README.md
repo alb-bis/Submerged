@@ -21,6 +21,7 @@ CHORDS, BASS, KICK, HATS, HISS, and PAD. All synthesised. PAD has no row in HOME
 | HOME | The five layers. K1-K4: SHAPE of CHORDS, BASS, KICK, HATS (sine, triangle, saw, square; on the hats, DIRT: clean to drowned and driven, except in the clean-drum scenes). The hat is a sample: freesound 509972 by blakengouda, CC0. SELECT picks DARK, DEPTH, WEAR, BPM, DRIFT or HISS (its level; 0 at power-on and at each new scene), ALGORITHM changes it: the box fills with the value. Nothing picked: ALGORITHM picks the chord the keys play (m7, M7, m9, M9, 7, 9, sus2, sus4, add9, m11, 6, m, maj) |
 | HOME, black keys | Eleven small sounds: drop, sonar, bubbles, swell, chime, creak, buoy, clicks, thud, whale, radio |
 | PRESETS elsewhere | Move between layer pages |
+
 | Layer page | Keys play. K1-K4 shape the sound, ALGORITHM: SHAPE (CHORDS page: the chord type). ARP mutes. OCT: octave |
 | REC | First press opens the REC page (one bar at a time: the sequences, and your take in red); second starts (one bar counted in); third stops. SELECT turns the bars over. SEL alone, on that page: undo the last take, once more clear the loop. SEL + REC: 2, 4, 8 or 16 bars |
 | LFO | TIDE. K1: depth by hand, K2: bars to sink or rise, K3: MURK, K4: TAIL. LFO again: sink, or rise |
@@ -33,6 +34,8 @@ CHORDS, BASS, KICK, HATS, HISS, and PAD. All synthesised. PAD has no row in HOME
 | GLO | A four-page guide, then CPU now, CPU peak, dropouts and version. GLO turns the page, HOME leaves |
 | ENV | Filters for CHORDS, BASS, KICK, HATS or ALL (SELECT): K1 ATTACK, K2 RESO, K3 HI CUT (24 dB low-pass), K4 LO CUT (high-pass). The kick starts at 180 / 55 Hz; not saved |
 | SAVE | Keep patterns and sounds over power-off |
+
+The pages of four knobs (the instruments, ENV, TIDE, ECHO and EDIT) draw one small animated picture a knob: its attack, its filter edge, its water level, its repeats.
 
 ## Building
 
