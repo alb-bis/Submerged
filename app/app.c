@@ -218,7 +218,7 @@ static void song_defaults(void)
     scenes_default();
     scene_req = -1;
     song.loop_bars = 2; song.ttime = 2; song.murk = 50; song.tail = 60;
-    song.dark = 35; song.night = 0; song.wear = 0; song.drift = 0;
+    song.dark = 35; song.night = 50; song.wear = 0; song.drift = 0;
     pad_defaults();
 }
 
@@ -249,8 +249,8 @@ void app_init(void)
     int old2 = (int)((__builtin_offsetof(song_t, night) + 3u) & ~3u);     /* before NIGHT: without it */
     if ((got != (int)sizeof song && got != old && got != old2) || !song_ok())
         song_defaults();
-    else if (got == old) { pad_defaults(); song.night = 0; }
-    else if (got == old2) song.night = 0;
+    else if (got == old) { pad_defaults(); song.night = 50; }
+    else if (got == old2) song.night = 50;
     song.p[L_HISS][3] = 0;              /* HISS: off at power-on, whatever was saved */
     for (int l = 0; l < 4; l++) {       /* a shape of 0 is MUTE now: what was 0 before is the first step */
         if (song.shape[l] == 0) song.shape[l] = 1;
