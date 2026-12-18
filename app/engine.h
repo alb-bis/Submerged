@@ -483,6 +483,9 @@ static void engine_frame(float *outl, float *outr)
         vu[i] = fm_maxf(fm_fabsf(a) * 1.6f, vu[i] * 0.99975f);
     }
 
+    if (bec_src == T_HATS || bec_src == NT) snd_bass += 0.5f * (hs_out[0] + hs_out[1]);   /* the sampled hats do not use the bus */
+    snd_bass *= BEC_G[bec_src];
+
     float spirit = 0.0f;
     if (gv.on) {                                     /* GHOST */
         float u = gv.t / gv.len, g = 0.0f;
