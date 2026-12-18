@@ -36,6 +36,8 @@ static struct {
 } ui;
 
 static uint8_t intro;                 /* 1: playing */
+static uint32_t page_t0;              /* when the page changed: it comes up out of the dark */
+static float page_k = 1.0f;           /* 0..1, how far */
 static uint32_t intro_t0;
 static const char *const GNAME[6] = {"DARK", "DEPTH", "WEAR", "BPM", "DRIFT", "HISS"};
 static const char *const LNAME[NL] = {"CHORDS", "BASS", "KICK", "HATS", "HISS"};
@@ -315,6 +317,7 @@ static void fx_keys(uint32_t keys)           /* MemCard's: a tap latches, a hold
 
 static void page(int p)
 {
+    if (p != ui.page) page_t0 = plat_ms();
     ui.page = (uint8_t)p;
     ui.fx_held = 0;
     fx_send();
@@ -622,8 +625,10 @@ void app_input_only(void) { if (!intro) input(); }
 static const uint16_t LCOL[NL] = {INK, RGB(79, 138, 139), RUST, RGB(169, 164, 143), RGB(96, 104, 108)};
 
 static int band_o;                       /* the band being drawn: screen y = y + band_o */
-static void txt(int x, int y, const felucca_font_t *f, const char *s, uint16_t c) { cv_text(x, y + band_o, f, s, c); }
-static void box(int x, int y, int w, int h, uint16_t c) { cv_rect(x, y + band_o, w, h, c); }
+static uint16_t fade(uint16_t c, float k);
+static uint16_t fc(uint16_t c) { return page_k < 1.0f ? fade(c, page_k) : c; }
+static void txt(int x, int y, const felucca_font_t *f, const char *s, uint16_t c) { cv_text(x, y + band_o, f, s, fc(c)); }
+static void box(int x, int y, int w, int h, uint16_t c) { cv_rect(x, y + band_o, w, h, fc(c)); }
 static void number(int x, int y, const felucca_font_t *f, int v, uint16_t c)
 {
     char t[6];
@@ -689,7 +694,7 @@ static void wave(int l, int y0, int amp, uint16_t c, float t)
             float y = line_at(l, ghost ? 0 : k, u, x, t);
             int ny = y0 + (int)(y * a);
             int hole = song.wear > 40 && ((x / 2 * 31 + l * 17) % 97) < (song.wear - 40) / 3;
-            if (x > 8 && !hole) cv_line(px, py + band_o, x, ny + band_o, col);
+            if (x > 8 && !hole) cv_line(px, py + band_o, x, ny + band_o, fc(col));
             px = x; py = ny;
         }
     }
@@ -719,6 +724,34 @@ static void battery(int lv)
     for (int h = 1; h < 3; h++) box(x + 1 + h * 8, y + 1, 1, 6, GROUND);
 }
 
+/* the bar's four beats, as cut stones: the one playing is lit and raised (MemCard's, smaller and in the sea's colours) */
+static const char *const GEM[9] = {"...lllll...", "..lwllmmm..", ".llllmmmmm.", "lllllmmmmmd", ".lmmmmmmdd.", "..mmmmmdd..", "...mmmdd...",
+                                   "....mdd....", ".....d....."};
+
+static void gem(int x, int y, uint16_t c, int lit)
+{
+    int r0 = c >> 11 << 3, g0 = (c >> 5 & 63) << 2, b0 = (c & 31) << 3, k = lit ? 256 : 80;
+    uint16_t m = RGB(r0 * k >> 8, g0 * k >> 8, b0 * k >> 8), d = RGB(r0 * k >> 9, g0 * k >> 9, b0 * k >> 9);
+    uint16_t l = RGB((r0 + 255) / 2 * k >> 8, (g0 + 255) / 2 * k >> 8, (b0 + 255) / 2 * k >> 8);
+    uint16_t w = lit ? RGB(255, 255, 255) : l;
+    for (int r = 0; r < 9; r++)
+        for (int i = 0; i < 11; i++) {
+            char p = GEM[r][i];
+            if (p != '.') cv_pset(x + i, y + r + band_o, fc(p == 'd' ? d : p == 'm' ? m : p == 'l' ? l : w));
+        }
+}
+
+static void draw_beats(void)
+{
+    int beat = playing ? (int)(now_step >> 2 & 3u) : -1;
+    int arm = ui.rec == REC_ARM;
+    if (arm) beat = 3 - ((int)count_in + 3) / 4 + 1 > 3 ? 3 : 3 - ((int)count_in + 3) / 4 + 1;
+    for (int b = 0; b < 4; b++) {
+        int lit = arm ? b <= beat : b == beat;
+        gem(153 + b * 12, lit ? 3 : 6, arm || ui.rec == REC_ON ? RGB(230, 70, 60) : b == 0 ? RUST : LCOL[L_BASS], lit);
+    }
+}
+
 static void header(const char *name)
 {
     const char *h = plat_ms() < ui.msg_until ? ui.msg : name;
@@ -727,11 +760,10 @@ static void header(const char *name)
         txt(x, 4, &FONT_B, ch, INK);
         x += text_w(&FONT_B, ch) + 1;
     }
-    if (ui.rec == REC_ON) box(190, 9, 8, 8, RGB(230, 70, 60));
-    if (ui.rec == REC_ARM) number(190, 6, &FONT_XS, (count_in + 3) / 4, RGB(230, 70, 60));
+    draw_beats();                        /* (REC shows in them: red) */
     if (follow && !ui.rec) {             /* how far the sequence has moved; REC has the place */
-        txt(186, 6, &FONT_XS, follow > 0 ? "+" : "-", RUST);
-        number(192, 6, &FONT_XS, follow > 0 ? follow : -follow, RUST);
+        txt(138, 6, &FONT_XS, follow > 0 ? "+" : "-", RUST);
+        number(144 - (follow > 9 || follow < -9 ? 6 : 0), 6, &FONT_XS, follow > 0 ? follow : -follow, RUST);
     }
     battery(plat_battery());
 }
@@ -861,7 +893,7 @@ static void draw_page(void)
     if (ui.page == PG_HOME) {
         uint8_t g[6] = {song.dark, song.depth, song.wear, song.bpm, song.drift, song.p[L_HISS][3]};
         header("SUBMERGED");
-        txt(120, 6, &FONT_XS, ghost ? "GHOST ON" : "GHOST OFF", ghost ? INK : DIM2);
+        txt(112, 6, &FONT_XS, "GHOST", ghost ? INK : DIM2);
         if (tide > 0.005f || tide_dir) {
             txt(70, 23, &FONT_XS, "TIDE", INK);
             box(100, 29, 44, 4, DIM);
@@ -932,7 +964,7 @@ static void draw_page(void)
             for (int x = 8, py = 0; x <= 232; x += 2) {   /* two plain cycles of the shape itself */
                 float u = (float)(x - 8) / 224.0f, y = l == L_HATS ? line_at(l, 0, u, x, t) : morph(FRAC(u * 2.0f), shape(l));
                 int ny = 114 - (int)(y * 56.0f);
-                if (x > 8) { cv_line(x - 2, py + band_o, x, ny + band_o, LCOL[l]); cv_line(x - 2, py + 1 + band_o, x, ny + 1 + band_o, LCOL[l]); }
+                if (x > 8) { cv_line(x - 2, py + band_o, x, ny + band_o, fc(LCOL[l])); cv_line(x - 2, py + 1 + band_o, x, ny + 1 + band_o, fc(LCOL[l])); }
                 py = ny;
             }
         }
@@ -959,7 +991,7 @@ static void draw_page(void)
             wave(l, 58 + 27 * l, 10, LCOL[l], t);
         for (int x = 0, py = water; x <= 240; x += 4) {          /* the surface */
             int ny = water + (int)(3.0f * fm_sin_turns(FRAC((float)x * 0.012f + t * 0.35f)));
-            if (x) cv_line(x - 4, py + band_o, x, ny + band_o, RGB(120, 190, 190));
+            if (x) cv_line(x - 4, py + band_o, x, ny + band_o, fc(RGB(120, 190, 190)));
             py = ny;
         }
         bars4(K, v);
@@ -992,6 +1024,8 @@ static void draw_page(void)
 
 static void draw(void)
 {
+    uint32_t since = plat_ms() - page_t0;
+    page_k = since >= 220u ? 1.0f : (float)since / 220.0f;
     for (int band = 0; band < 2; band++) {
         cv_begin(240, 120, GROUND);
         band_o = -120 * band;
@@ -1017,6 +1051,7 @@ void app_frame(void)
     if (cpu > ui.cpu_next) ui.cpu_next = cpu;
     if (cpu > ui.cpu_peak) ui.cpu_peak = cpu;
     if (now - ui.peak_at >= 2000u) { ui.peak_at = now; ui.cpu_peak = ui.cpu_next; ui.cpu_next = 0; }
+    if (page_k < 1.0f) ui.redraw = 1;
     if (ui.redraw || plat_ms() - last >= 50u) {
         ui.redraw = 0;
         last = plat_ms();
