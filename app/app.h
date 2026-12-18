@@ -8,7 +8,7 @@
 #define APP_SPLASH                        /* app.c: a black screen */
 void app_splash(void);
 #define APP_BLOCK 256u
-#define APP_VERSION "0.2.3-b"
+#define APP_VERSION "0.3"
 
 enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
