@@ -46,6 +46,7 @@ static volatile uint8_t playing;
 static volatile int16_t hit_req[4] = {-1, -1, -1, -1};
 static volatile uint8_t ghost, ghost_now, hit_type, rec_armed;
 static uint8_t last_n = 48, last_t;
+static float kgate;                      /* the kick sends the echo only its attack: its tail would hide the repeats */
 static volatile uint8_t prog;            /* where the progression is (PDEG) */
 static volatile int8_t follow;                /* semitones the sequence's bass and chords move: the last chord played */
 static volatile int8_t chord_oct;             /* OCT: the sequenced chords an octave down or up, with the keys */
@@ -100,6 +101,7 @@ static float hs_pos = (float)HAT_N, hs_env, hs_out[2];
 static void trigger(int l, int note, int type)
 {
     if (l < NT) att_hit(l);
+    if (l == L_KICK) kgate = 1.0f;
     if (l == L_CHORDS) { last_n = (uint8_t)note; last_t = (uint8_t)type; }
     if (l == L_CHORDS && playing) { mem_n[now_step % 32u] = (uint8_t)(note - follow); mem_t[now_step % 32u] = (uint8_t)type; }
     float len = knob(l, 1);
@@ -456,6 +458,7 @@ static void engine_frame(float *outl, float *outr)
     duck *= 1.0f - 9.0f / SR;
     fx_ramp();
     float pos = ((float)(now_step % 32u) + (t16 - (float)(int)t16)) * (1.0f / 32.0f);
+    kgate = fm_maxf(kgate - 1.0f / (0.11f * SR), 0.0f);
     float snd_run = 0.0f, snd_orb = 0.0f, snd_sw = 0.0f, snd_bass = 0.0f;
     fx_pos2 = pos;
     for (int i = 0; i < NT; i++) {
@@ -471,7 +474,7 @@ static void engine_frame(float *outl, float *outr)
         a *= g; b *= g;
         rise_process(i, &a, &b, pos);
         float m = 0.5f * (a + b);
-        if (bec_src == NT || bec_src == i) snd_bass += m;
+        if (bec_src == NT || bec_src == i) snd_bass += i == T_KICK ? m * kgate : m;
         snd_run += m * (float)fx_am[i][AM_RUNAWAY] * 0.03f;
         snd_orb += m * (float)fx_am[i][AM_ORBIT] * 0.05f;
         snd_sw += m * (float)fx_am[i][AM_SWELL] * 0.06f;
