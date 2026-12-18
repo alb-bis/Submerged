@@ -29,6 +29,7 @@ static struct {
     uint32_t look_until;                /* SEQ: a bar picked with SELECT stays until then */
     uint32_t cpu_peak, cpu_next, peak_at;
     uint8_t sel_tap;
+    uint32_t ghost_until;               /* GHOST just switched on: its name in the middle */
     int8_t oct, held;                   /* held: SEQ's step under a finger, -1: none */
     uint8_t held_old, note[2];         /* did it have a note, was it turned; the last chord and bass note */
     uint32_t keys, btn, fx_lat[NT], fx_held, fx_before, fx_t[NFX], msg_until, rec_t;
@@ -434,7 +435,7 @@ static void input(void)
         else { step_count = 0; step_left = 0.0f; playing = 1; }
     }
     if (down & 1u << B_HOME) {         /* HOME on HOME: GHOST on, off */
-        if (ui.page == PG_HOME) { ghost = !ghost; ghost_now = ghost; }
+        if (ui.page == PG_HOME) { ghost = !ghost; ghost_now = ghost; if (ghost) ui.ghost_until = plat_ms() + 2000u; }
         page(PG_HOME);
         ui.sel = 0;
     }
@@ -738,31 +739,18 @@ static void battery(int lv)
     for (int h = 1; h < 3; h++) box(x + 1 + h * 8, y + 1, 1, 6, GROUND);
 }
 
-/* the bar's four beats, as cut stones: the one playing is lit and raised (MemCard's, smaller and in the sea's colours) */
-static const char *const GEM[9] = {"...lllll...", "..lwllmmm..", ".llllmmmmm.", "lllllmmmmmd", ".lmmmmmmdd.", "..mmmmmdd..", "...mmmdd...",
-                                   "....mdd....", ".....d....."};
-
-static void gem(int x, int y, uint16_t c, int lit)
-{
-    int r0 = c >> 11 << 3, g0 = (c >> 5 & 63) << 2, b0 = (c & 31) << 3, k = lit ? 256 : 80;
-    uint16_t m = RGB(r0 * k >> 8, g0 * k >> 8, b0 * k >> 8), d = RGB(r0 * k >> 9, g0 * k >> 9, b0 * k >> 9);
-    uint16_t l = RGB((r0 + 255) / 2 * k >> 8, (g0 + 255) / 2 * k >> 8, (b0 + 255) / 2 * k >> 8);
-    uint16_t w = lit ? RGB(255, 255, 255) : l;
-    for (int r = 0; r < 9; r++)
-        for (int i = 0; i < 11; i++) {
-            char p = GEM[r][i];
-            if (p != '.') cv_pset(x + i, y + r + band_o, fc(p == 'd' ? d : p == 'm' ? m : p == 'l' ? l : w));
-        }
-}
-
+/* the bar's four beats: four dashes, each fills as its beat goes by; the first is the downbeat */
 static void draw_beats(void)
 {
-    int beat = playing ? (int)(now_step >> 2 & 3u) : -1;
     int arm = ui.rec == REC_ARM;
-    if (arm) beat = 3 - ((int)count_in + 3) / 4 + 1 > 3 ? 3 : 3 - ((int)count_in + 3) / 4 + 1;
+    float spb = SR * 15.0f / (float)song.bpm, f = 0.0f;               /* f: how far in the bar, in beats, 0..4 */
+    if (arm) f = 4.0f - (float)count_in * 0.25f;
+    else if (playing) f = ((float)(now_step % 16u) + 1.0f - fm_clampf(step_left / spb, 0.0f, 1.0f)) * 0.25f;
+    uint16_t on = arm || ui.rec == REC_ON ? RGB(230, 70, 60) : INK;
     for (int b = 0; b < 4; b++) {
-        int lit = arm ? b <= beat : b == beat;
-        gem(153 + b * 12, lit ? 3 : 6, arm || ui.rec == REC_ON ? RGB(230, 70, 60) : b == 0 ? RUST : LCOL[L_BASS], lit);
+        int x = 134 + b * 18, w = (int)(15.0f * fm_clampf(f - (float)b, 0.0f, 1.0f));
+        box(x, 10, 15, 3, DIM);
+        if (w) box(x, 10, w, 3, b == 0 && on == INK ? RUST : on);
     }
 }
 
@@ -776,8 +764,8 @@ static void header(const char *name)
     }
     draw_beats();                        /* (REC shows in them: red) */
     if (follow && !ui.rec) {             /* how far the sequence has moved; REC has the place */
-        txt(138, 6, &FONT_XS, follow > 0 ? "+" : "-", RUST);
-        number(144 - (follow > 9 || follow < -9 ? 6 : 0), 6, &FONT_XS, follow > 0 ? follow : -follow, RUST);
+        txt(112, 6, &FONT_XS, follow > 0 ? "+" : "-", RUST);
+        number(118, 6, &FONT_XS, follow > 0 ? follow : -follow, RUST);
     }
     battery(plat_battery());
 }
@@ -951,7 +939,6 @@ static void draw_page(void)
     if (ui.page == PG_HOME) {
         uint8_t g[6] = {song.dark, song.depth, song.wear, song.bpm, song.drift, song.p[L_HISS][3]};
         header("SUBMERGED");
-        txt(112, 6, &FONT_XS, "GHOST", ghost ? INK : DIM2);
         if (tide > 0.005f || tide_dir) {
             txt(70, 23, &FONT_XS, "TIDE", INK);
             box(100, 29, 44, 4, DIM);
@@ -1086,6 +1073,12 @@ static void draw(void)
         cv_begin(240, 120, GROUND);
         band_o = -120 * band;
         draw_page();
+        if (plat_ms() < ui.ghost_until && ui.page == PG_HOME) {
+            int w = text_w(&JOST_B, "GHOST");
+            box(120 - w / 2 - 14, 100, w + 28, 36, GROUND);
+            box(120 - w / 2 - 14, 100, w + 28, 1, DIM); box(120 - w / 2 - 14, 135, w + 28, 1, DIM);
+            txt(120 - w / 2, 106, &JOST_B, "GHOST", INK);
+        }
         if (ui.page != PG_FX && ui.page != PG_GLO && ui.page != PG_ENV && ui.page != PG_ECHO) draw_loopbar();
         cv_blit(0, 120u * (uint32_t)band);
     }
