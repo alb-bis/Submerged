@@ -947,7 +947,11 @@ static void draw_page(void)
         for (int l = 0; l < NL; l++) {
             int mute = song.mute >> l & 1u;
             txt(8, 22 + 33 * l, &FONT_XS, LNAME[l], mute ? DIM : SOFT);
-            wave(l, 44 + 33 * l, 11, mute ? DIM : LCOL[l], t);
+            if (mute) {                                  /* off: a dashed flat line, and its word */
+                for (int x = 8; x < 232; x += 7) box(x, 44 + 33 * l, 3, 1, RGB(96, 132, 132));
+                txt(232 - text_w(&FONT_XS, "MUTE"), 22 + 33 * l, &FONT_XS, "MUTE", RUST);
+            } else
+                wave(l, 44 + 33 * l, 11, LCOL[l], t);
         }
         if (ui.acc) txt(231, 22, &FONT_XS, ui.acc > 0 ? "#" : "b", RUST);   /* the white keys are shifted */
         txt(72, 22, &FONT_XS, "SCENE", SOFT);

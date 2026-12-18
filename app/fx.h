@@ -311,7 +311,7 @@ static void dub_process(float run, float orb, float sw, float spb, float pos, in
 #define BD_N 12288
 static int8_t bd_b[BD_N] PLAT_POOL;
 static uint8_t bec[4] = {50, 55, 40, 0};
-static const float BEC_G[5] = {1.0f, 0.7f, 0.2f, 1.2f, 0.18f};   /* what each source needs to be the same size */
+static const float BEC_G[5] = {2.4f, 0.65f, 0.3f, 3.0f, 0.28f};   /* what each source needs to be the same size */
 static uint8_t bec_src = 1;                 /* what feeds it: CHORDS, BASS, KICK, HATS, or all (4) */
 static int bd_w;
 static float bd_lp, bd_hp, bd_d, bd_wob;

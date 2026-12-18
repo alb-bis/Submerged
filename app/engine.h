@@ -593,7 +593,9 @@ static void engine_frame(float *outl, float *outr)
     float side = wet * 0.55f, dubl, dubr;
     dub_process(snd_run, snd_orb, snd_sw, spb, pos, (int)(now_step / 8u), &dubl, &dubr);
     float bde = bdub_process(snd_bass, spb);
-    float ml = l + side + rv + hs + fx + spirit + dubl + drl + bde, mr = r + side * 0.7f + rv + hs + fx + spirit + dubr + drr + bde;
+    /* the echo adds to a mix that is already near the ceiling: the rest gives way a little as it is turned up */
+    float cmp = 1.0f - 0.0030f * (float)bec[3];
+    float ml = (l + side + rv + hs + fx + spirit + dubl + drl) * cmp + bde, mr = (r + side * 0.7f + rv + hs + fx + spirit + dubr + drr) * cmp + bde;
     /* DARK: the whole mix under water (two poles) */
     float c = (0.95f - 0.88f * fm_sqrtf(fm_maxf(dark, 0.65f * water))) * (1.0f - tide * (0.45f + 0.5f * murk));
     master_lp[0] += c * (ml - master_lp[0]);
