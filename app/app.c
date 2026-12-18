@@ -14,7 +14,7 @@
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
-enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_TIDE, PG_GLO, PG_ENV, PG_ECHO };
+enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_TIDE, PG_GLO, PG_ENV, PG_ECHO, PG_REC };
 #define NHELP 4u                             /* pages of the guide, before the CPU's */
 enum { REC_OFF, REC_ARM, REC_ON };
 
@@ -29,6 +29,8 @@ static struct {
     uint32_t look_until;                /* SEQ: a bar picked with SELECT stays until then */
     uint32_t cpu_peak, cpu_next, peak_at;
     uint8_t sel_tap;
+    uint8_t rview;                      /* REC: the bar on show */
+    uint32_t rman;                      /* REC: a bar picked with SELECT stays until then */
     uint32_t ghost_until;               /* GHOST just switched on: its name in the middle */
     int8_t oct, held;                   /* held: SEQ's step under a finger, -1: none */
     uint8_t held_old, note[2];         /* did it have a note, was it turned; the last chord and bass note */
@@ -371,7 +373,7 @@ static void play_key(int k)
 }
 
 /* REC, as MemCard's: one bar counted in, then what you play goes into the loop; again stops. SEL + REC: its length.
- * SEL + ARP: the last take undone, once more the loop emptied */
+ * on the REC page, SEL alone: the last take undone, once more the loop emptied */
 static void rec_button(int sel)
 {
     if (sel) {
@@ -440,11 +442,12 @@ static void input(void)
         ui.sel = 0;
     }
     /* SEL tapped alone on HOME: the layer pages */
-    if (down & 1u << B_SEL) ui.sel_tap = ui.page == PG_HOME;
+    if (down & 1u << B_SEL) ui.sel_tap = ui.page == PG_HOME || ui.page == PG_REC;
     if ((down & ~(1u << B_SEL)) || kdown) ui.sel_tap = 0;
     for (int e = 0; e < NE; e++) if (d[e]) ui.sel_tap = 0;
     if (ui.sel_tap && !(btn >> B_SEL & 1u)) {
-        page(PG_LAYER); ui.bar = 0; ui.held = -1;
+        if (ui.page == PG_REC) take_undo();                  /* on the REC page, SEL alone: the take undone */
+        else { page(PG_LAYER); ui.bar = 0; ui.held = -1; }
         ui.sel_tap = 0;
     }
     if (down & 1u << B_GLO) {           /* the guide, page by page; the last one is the CPU; then out */
@@ -473,13 +476,13 @@ static void input(void)
         if (ui.page == PG_SEQ) {
             memset(song.step[ui.layer], 0, NSTEP);
             app_say(LNAME[ui.layer], "CLEARED");
+        } else if (!(btn >> B_SEL & 1u) && !ui.rec && ui.page != PG_REC) {
+            page(PG_REC); ui.rman = 0;                 /* the first press: the page; then it starts, and stops */
         } else
             rec_button(btn >> B_SEL & 1u);
     }
     if (ui.rec == REC_ARM && !count_in) ui.rec = REC_ON;
     if (!playing && ui.rec) { ui.rec = REC_OFF; count_in = 0; }
-    if (down & 1u << B_ARP && btn >> B_SEL & 1u)
-        take_undo();
     int oct = (down >> B_OCTUP & 1u) - (down >> B_OCTDN & 1u);
     if (oct && (btn >> B_SEL & 1u)) {    /* SEL + OCT: the chords a semitone up or down; again: natural */
         ui.acc = (int8_t)(oct > 0 ? (ui.acc > 0 ? 0 : 1) : (ui.acc < 0 ? 0 : -1));
@@ -510,7 +513,7 @@ static void input(void)
                     fx_am[i][k] = (uint8_t)clamp((int32_t)fx_am[i][k] + 2 * d[EN_K1 + k], 0, 100);
     } else {
         int ds = (d[EN_SELECT] > 0) - (d[EN_SELECT] < 0), dp = (d[EN_PRESET] > 0) - (d[EN_PRESET] < 0);
-        if (ui.page == PG_GLO || ui.page == PG_ENV || ui.page == PG_ECHO) dp = 0;
+        if (ui.page == PG_GLO || ui.page == PG_ENV || ui.page == PG_ECHO || ui.page == PG_REC) dp = 0;
         if (ui.page == PG_GLO) ds = 0;  /* the guide: the knobs rest */
         if (dp && ui.page == PG_HOME) {      /* PRESETS on HOME: the scene */
             int n = clamp((scene_req >= 0 ? scene_req : song.scene) + (dp > 0 ? 1 : -1), 0, NSCENE - 1);   /* no wrap */
@@ -524,6 +527,8 @@ static void input(void)
             ui.bar = 0; ui.held = -1;
         }
         if (ui.page == PG_GLO) {
+        } else if (ui.page == PG_REC) {         /* SELECT: the bar on show */
+            if (ds) { ui.rview = (uint8_t)((ui.rview + song.loop_bars + ds) % song.loop_bars); ui.rman = plat_ms() + 4000u; }
         } else if (ui.page == PG_ECHO) {       /* SELECT: what feeds the echo; K1 TIME, K2 FEED, K3 TONE, K4 SEND */
             if (ds) bec_src = (uint8_t)((bec_src + NT + 1 + ds) % (NT + 1));
             for (int k = 0; k < 4; k++) turn(&bec[k], d[EN_K1 + k], 2, 0, 100);
@@ -630,6 +635,7 @@ static void input(void)
     if (ui.page == PG_GLO) lit |= 1u << B_GLO;
     if (ui.page == PG_ENV) lit |= 1u << B_ENV;
     if (ui.page == PG_ECHO) lit |= 1u << B_ARP;
+    if (ui.page == PG_REC && !ui.rec) lit |= 1u << B_REC;
     plat_glow(1);
     plat_leds(lit, klit);
 }
@@ -891,6 +897,86 @@ static void draw_echo(void)
     txt(8, 188, &FONT_XS, "ARP OR HOME: EXIT", SOFT);
 }
 
+/* REC: one bar at a time, four beats of four. The lanes are what already plays; the red one below is the take.
+ * SELECT turns the bars over; it follows the playing one on its own */
+static uint32_t rec_org(void)
+{
+    if (loop_any() || ui.rec == REC_ON) return song.loop_org;
+    if (ui.rec == REC_ARM) return (now_step + (uint32_t)count_in) & 255u;
+    return 0;
+}
+
+static int put_num(char *o, int v)
+{
+    int n = 0;
+    if (v >= 10) o[n++] = (char)('0' + v / 10);
+    o[n++] = (char)('0' + v % 10);
+    return n;
+}
+
+static void draw_rec(void)
+{
+    static const uint16_t RED = RGB(255, 70, 70);
+    const int gx = 56, cw = 11;
+    int n = song.loop_bars, arm = ui.rec == REC_ARM;
+    uint32_t org = rec_org(), pos = playing && !arm ? (now_step + 256u - org) % (16u * (uint32_t)n) : 0;
+    int pbar = (int)(pos / 16), vb = ui.rview % n;
+    if (arm) vb = 0;
+    else if (playing && plat_ms() >= ui.rman) vb = pbar;
+    ui.rview = (uint8_t)vb;
+    float spb = SR * 15.0f / (float)song.bpm;
+    float fpos = (float)(pos % 16) + 1.0f - fm_clampf(step_left / spb, 0.0f, 1.0f);
+    int here = playing && !arm && pbar == vb;
+
+    header("REC");
+    char t[20]; int k = 0;
+    t[k++] = 'B'; t[k++] = 'A'; t[k++] = 'R'; t[k++] = ' ';
+    k += put_num(t + k, vb + 1); t[k++] = '/'; k += put_num(t + k, n); t[k] = 0;
+    txt(8, 28, &FONT_XS, t, INK);
+    const char *st = arm ? "COUNT-IN" : ui.rec ? "RECORDING" : playing ? "PLAYING" : "READY";
+    txt(232 - text_w(&FONT_XS, st), 28, &FONT_XS, st, ui.rec ? RED : SOFT);
+    int w = (224 - (n - 1) * 2) / n;                       /* the bars, as dashes; the one on show is taller */
+    for (int b = 0; b < n; b++) {
+        int x = 8 + b * (w + 2), y = b == vb ? 38 : 39, h = b == vb ? 5 : 3;
+        box(x, y, w, h, b == vb ? SOFT : DIM);
+        if (playing && !arm && b == pbar) box(x, y, w, h, ui.rec ? RED : INK);
+    }
+    for (int b = 0; b < 4; b++) {                          /* the beats */
+        char c[2] = {(char)('1' + b), 0};
+        txt(gx + b * 44 + 3, 48, &FONT_XS, c, here && (int)fpos / 4 == b ? INK : SOFT);
+    }
+    for (int l = 0; l < 4; l++) {
+        int y = 60 + l * 18;
+        txt(8, y + 4, &FONT_XS, LNAME[l], LCOL[l]);
+        for (int b = 0; b < 4; b++) box(gx + b * 44, y, 44, 16, b & 1 ? RGB(12, 36, 35) : RGB(20, 48, 47));
+        for (int q = 0; q < 16; q++) {
+            int x = gx + q * cw;
+            if (q & 3) box(x, y + 13, 1, 3, RGB(40, 80, 80));
+            if (song.step[l][(uint32_t)(vb * 16 + q + (int)org) % (16u * song.bars[l])])
+                box(x + 1, y + 3, cw - 2, 8, fade(LCOL[l], 0.62f));
+        }
+        for (int b = 0; b < 5; b++) box(gx + b * 44 - (b == 4), y, 1, 16, RGB(96, 132, 132));
+    }
+    txt(8, 148, &FONT_XS, "TAKE", RED);
+    int ty = 138;
+    box(gx, ty, 176, 32, RGB(40, 12, 12));
+    for (int b = 0; b < 4; b++) box(gx + b * 44 + (b & 1 ? 0 : 0), ty, 1, 32, RGB(120, 40, 40));
+    box(gx + 175, ty, 1, 32, RGB(120, 40, 40));
+    for (int l = 0; l < 4; l++)
+        for (int q = 0; q < 16; q++)
+            if (song.loop[l][vb * 16 + q]) box(gx + q * cw + 1, ty + 2 + l * 7, cw - 2, 5, RED);
+    if (here) box(gx + (int)(fpos * (float)cw), 58, 2, 114, RED);
+    txt(8, 180, &FONT_XS, "LENGTH", SOFT);
+    k = 0; k += put_num(t, n); t[k++] = ' '; t[k++] = 'B'; t[k++] = 'A'; t[k++] = 'R'; t[k++] = 'S'; t[k] = 0;
+    txt(56, 180, &FONT_XS, t, INK);
+    txt(110, 180, &FONT_XS, "SEL+REC", SOFT);
+    box(8, 198, 224, 1, DIM);
+    txt(8, 204, &FONT_XS, "SELECT: BAR", SOFT);
+    txt(232 - text_w(&FONT_XS, "SEL: UNDO"), 204, &FONT_XS, "SEL: UNDO", SOFT);
+    txt(8, 216, &FONT_XS, ui.rec ? "REC: STOP" : "REC: START", INK);
+    txt(232 - text_w(&FONT_XS, "HOME: EXIT"), 216, &FONT_XS, "HOME: EXIT", SOFT);
+}
+
 /* GLO: a short guide, one page at a time, and last the figures of the machine */
 static void draw_glo(void)
 {
@@ -901,7 +987,7 @@ static void draw_glo(void)
          {"OCT -+", "CHORD OCTAVE"}, {"ARP", "ECHO"}},
         {{"SEL", "PAGES"}, {"SEQ", "STEPS"}, {"STEP+ALGO", "ITS NOTE"}, {"STEP+SEL", "CHORD TYPE"},
          {"SEQ+OCT", "1, 2, 4 BARS"}, {"SAVE", "KEEP IT ALL"}},
-        {{"REC", "RECORD A LOOP"}, {"SEL+REC", "LOOP BARS"}, {"SEL+ARP", "UNDO, CLEAR"}, {"LFO", "TIDE"},
+        {{"REC", "PAGE; START; STOP"}, {"SEL+REC", "LOOP BARS"}, {"REC: SEL", "UNDO, CLEAR"}, {"LFO", "TIDE"},
          {"FX", "EFFECTS"}, {"ENV", "ATTACK, CUTS"}},
     };
     static const char *const TITLE[NHELP + 1] = {"BASICS", "THE KEYS", "PATTERNS", "MORE", "SYSTEM"};
@@ -936,6 +1022,7 @@ static void draw_page(void)
     if (ui.page == PG_GLO) { draw_glo(); return; }
     if (ui.page == PG_ENV) { draw_env(); return; }
     if (ui.page == PG_ECHO) { draw_echo(); return; }
+    if (ui.page == PG_REC) { draw_rec(); return; }
     if (ui.page == PG_HOME) {
         uint8_t g[6] = {song.dark, song.depth, song.wear, song.bpm, song.drift, song.p[L_HISS][3]};
         header("SUBMERGED");
@@ -1083,7 +1170,7 @@ static void draw(void)
             box(120 - w / 2 - 14, 100, w + 28, 1, DIM); box(120 - w / 2 - 14, 135, w + 28, 1, DIM);
             txt(120 - w / 2, 106, &JOST_B, "GHOST", INK);
         }
-        if (ui.page != PG_FX && ui.page != PG_GLO && ui.page != PG_ENV && ui.page != PG_ECHO) draw_loopbar();
+        if (ui.page != PG_FX && ui.page != PG_GLO && ui.page != PG_ENV && ui.page != PG_ECHO && ui.page != PG_REC) draw_loopbar();
         cv_blit(0, 120u * (uint32_t)band);
     }
 }
