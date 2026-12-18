@@ -99,31 +99,35 @@ static uint32_t step_count;
 #include "hat_smp.h"
 static float hs_pos = (float)HAT_N, hs_env, hs_out[2];
 
-/* EDIT: CHIFF (a rimshot on each chord hit), HAZE (how washed and echoed it is), BLOOM (the chord's tail opens wide), TUNE (the chords sharp or flat of the bass) */
+/* EDIT, for the chords (0) and the bass (1): CHIFF (a rimshot on each hit), HAZE (how washed and echoed it is), BLOOM (the tail opens wide),
+ * TUNE (sharp or flat, in cents) */
 #include "chiff_smp.h"
-static uint8_t edt[4] = {50, 100, 80, 70};
+static uint8_t edt[2][4] = {{0, 100, 80, 70}, {0, 100, 0, 50}};
 #define CHIFF_G 1.5f
 #define CHIFF_E 3.0f
-static float tune_c = 1.0f, ch_pos = (float)CHIFF_N, ch_t, ch_lv, ch_lp[2];
-static void chiff_start(void) { ch_pos = 0.0f; ch_t = 0.0f; ch_lv = 0.6f + 0.2f * (noise() + 1.0f); }
-static void chiff_process(float *l, float *r)
+static float tune_c[2] = {1.0f, 1.0f};
+typedef struct { float pos, t, lv, lp[2]; } chiff_t;
+static chiff_t chf[2] = {{(float)CHIFF_N, 0, 0, {0, 0}}, {(float)CHIFF_N, 0, 0, {0, 0}}};
+static void chiff_start(int g) { chf[g].pos = 0.0f; chf[g].t = 0.0f; chf[g].lv = 0.6f + 0.2f * (noise() + 1.0f); }
+static void chiff_process(int g, float *l, float *r)
 {
+    chiff_t *c = &chf[g];
     *l = *r = 0.0f;
-    if (ch_pos >= (float)CHIFF_N) return;
-    float h = (float)edt[1] * 0.01f;
+    if (c->pos >= (float)CHIFF_N) return;
+    float h = (float)edt[g][1] * 0.01f;
     float rise = (0.001f + 0.011f * h) * SR, tail = (0.03f + 0.11f * h) * SR;
-    int i = (int)ch_pos, j = i >= 11 ? i - 11 : 0;
-    float env = (1.0f - fm_expf(-ch_t / rise)) * fm_expf(-ch_t / tail);
-    float c = 0.85f - 0.5f * h, g = (float)edt[0] * 0.02f * CHIFF_G * ch_lv * env * (1.0f / 127.0f);
-    ch_lp[0] += c * ((float)CHIFF_SMP[i] * g - ch_lp[0]);
-    ch_lp[1] += c * ((float)CHIFF_SMP[j] * g - ch_lp[1]);
-    *l = ch_lp[0]; *r = ch_lp[1];
-    ch_pos += 1.0f; ch_t += 1.0f;
+    int i = (int)c->pos, j = i >= 11 ? i - 11 : 0;
+    float env = (1.0f - fm_expf(-c->t / rise)) * fm_expf(-c->t / tail);
+    float k = 0.85f - 0.5f * h, gn = (float)edt[g][0] * 0.02f * CHIFF_G * c->lv * env * (1.0f / 127.0f);
+    c->lp[0] += k * ((float)CHIFF_SMP[i] * gn - c->lp[0]);
+    c->lp[1] += k * ((float)CHIFF_SMP[j] * gn - c->lp[1]);
+    *l = c->lp[0]; *r = c->lp[1];
+    c->pos += 1.0f; c->t += 1.0f;
 }
 /* BLOOM: the hit starts in the middle; its tail splits in two allpass chains, and each side leans into the other */
-static float bl_l1[165] PLAT_POOL, bl_l2[69] PLAT_POOL, bl_l3[48] PLAT_POOL, bl_r1[209] PLAT_POOL, bl_r2[90] PLAT_POOL, bl_r3[56] PLAT_POOL;
-static float bl_xl[949] PLAT_POOL, bl_xr[1257] PLAT_POOL;
-static int bl_i[8];
+static float bl_l1[2][165] PLAT_POOL, bl_l2[2][69] PLAT_POOL, bl_l3[2][48] PLAT_POOL, bl_r1[2][209] PLAT_POOL, bl_r2[2][90] PLAT_POOL, bl_r3[2][56] PLAT_POOL;
+static float bl_xl[2][949] PLAT_POOL, bl_xr[2][1257] PLAT_POOL;
+static int bl_i[2][8];
 static float apf(float *b, int n, int *i, float g, float x)
 {
     float w = x + g * b[*i], y = b[*i] - g * w;
@@ -131,15 +135,16 @@ static float apf(float *b, int n, int *i, float g, float x)
     return y;
 }
 static float bl_dly(float *b, int n, int *i, float x) { float y = b[*i]; b[*i] = x; if (++*i >= n) *i = 0; return y; }
-static void bloom_process(float *a, float *b)
+static void bloom_process(int g, float since, float *a, float *b)
 {
-    float k = (float)edt[2] * 0.01f;
+    float k = (float)edt[g][2] * 0.01f;
     if (k < 0.005f) return;
+    int *q = bl_i[g];
     float m = 0.5f * (*a + *b);
-    float l = apf(bl_l3, 48, &bl_i[2], 0.5f, apf(bl_l2, 69, &bl_i[1], 0.55f, apf(bl_l1, 165, &bl_i[0], 0.6f, m)));
-    float r = apf(bl_r3, 56, &bl_i[5], -0.5f, apf(bl_r2, 90, &bl_i[4], -0.55f, apf(bl_r1, 209, &bl_i[3], -0.6f, m)));
-    float xl = bl_dly(bl_xl, 949, &bl_i[6], l), xr = bl_dly(bl_xr, 1257, &bl_i[7], r);
-    float w = k * (1.0f - fm_expf(-fm_maxf(vc.t - 0.02f * SR, 0.0f) / (0.35f * SR)));
+    float l = apf(bl_l3[g], 48, &q[2], 0.5f, apf(bl_l2[g], 69, &q[1], 0.55f, apf(bl_l1[g], 165, &q[0], 0.6f, m)));
+    float r = apf(bl_r3[g], 56, &q[5], -0.5f, apf(bl_r2[g], 90, &q[4], -0.55f, apf(bl_r1[g], 209, &q[3], -0.6f, m)));
+    float xl = bl_dly(bl_xl[g], 949, &q[6], l), xr = bl_dly(bl_xr[g], 1257, &q[7], r);
+    float w = k * (1.0f - fm_expf(-fm_maxf(since - 0.02f * SR, 0.0f) / (0.35f * SR)));
     *a = m * (1.0f - w) + (l + 0.35f * xr) * w;
     *b = m * (1.0f - w) + (r + 0.35f * xl) * w;
 }
@@ -148,7 +153,7 @@ static void trigger(int l, int note, int type)
 {
     if (l < NT) att_hit(l);
     if (l == L_KICK) kgate = 1.0f;
-    if (l == L_CHORDS) { last_n = (uint8_t)note; last_t = (uint8_t)type; tune_c = fm_exp2f(((float)edt[3] - 50.0f) / 1200.0f); chiff_start(); }
+    if (l == L_CHORDS) { last_n = (uint8_t)note; last_t = (uint8_t)type; tune_c[0] = fm_exp2f(((float)edt[0][3] - 50.0f) / 1200.0f); chiff_start(0); }
     if (l == L_CHORDS && playing) { mem_n[now_step % 32u] = (uint8_t)(note - follow); mem_t[now_step % 32u] = (uint8_t)type; }
     float len = knob(l, 1);
     if (l == L_CHORDS) len += (1.0f - len) * tide * (float)song.tail * 0.006f;
@@ -157,12 +162,13 @@ static void trigger(int l, int note, int type)
         static const float DT[3] = {1.0f, 1.0083f, 0.9921f};
         for (int n = 0; n < 4; n++)
             for (int k = 0; k < 3; k++)
-                vc.inc[n * 3 + k] = midi_hz(note + IV[n]) * DT[k] * tune_c / SR;
+                vc.inc[n * 3 + k] = midi_hz(note + IV[n]) * DT[k] * tune_c[0] / SR;
         vc.dec = 1.0f - 1.0f / (SR * (0.05f + len * len * 2.0f));
         vc.env = 1.0f; vc.t = 0.0f;
         vc.f = fm_exp2f((float)(note - 46) / 12.0f * 0.8f + noise() * 0.22f);   /* never twice the same */    /* the filter follows the keys */
     } else if (l == L_BASS) {
-        vb.inc[0] = midi_hz(note) / SR;
+        tune_c[1] = fm_exp2f(((float)edt[1][3] - 50.0f) / 1200.0f); chiff_start(1);
+        vb.inc[0] = midi_hz(note) * tune_c[1] / SR;
         vb.dec = 1.0f - 1.0f / (SR * (0.08f + len * len * 3.0f));
         vb.env = 1.0f; vb.t = 0.0f;
     } else if (l == L_KICK) {
@@ -421,7 +427,7 @@ static void pad_process(float *outl, float *outr)
         pad_a -= 1.0f / (0.5f * SR);
         if (pad_a <= 0.0f) {
             pad_a = 0.0f;
-            for (int n = 0; n < 4; n++) { pad_pc[n] = want[n]; pad_inc[n] = midi_hz(48 + want[n]) * tune_c / SR; }
+            for (int n = 0; n < 4; n++) { pad_pc[n] = want[n]; pad_inc[n] = midi_hz(48 + want[n]) * tune_c[0] / SR; }
         }
     } else if (pad_a < 1.0f) pad_a = fm_minf(1.0f, pad_a + 1.0f / (1.0f * SR));
     float l = 0.0f, r = 0.0f;
@@ -567,7 +573,8 @@ static void engine_frame(float *outl, float *outr)
         float g = level * (i == T_KICK ? 1.0f : pump);
         a *= g; b *= g;
         rise_process(i, &a, &b, pos);
-        if (i == T_CHORDS) bloom_process(&a, &b);
+        if (i == T_CHORDS) bloom_process(0, vc.t, &a, &b);
+        if (i == T_BASS) bloom_process(1, vb.t, &a, &b);
         float m = 0.5f * (a + b);
         if (bec_src == NT || bec_src == i) snd_bass += i == T_KICK ? m * kgate : m;
         snd_run += m * (float)fx_am[i][AM_RUNAWAY] * 0.03f;
@@ -691,9 +698,10 @@ static void engine_frame(float *outl, float *outr)
     float padl, padr;
     pad_process(&padl, &padr);
     vu[L_PAD] = pad_g * (1.0f / PAD_G);
-    float chl, chr;
-    chiff_process(&chl, &chr);
-    snd_bass += 0.5f * (chl + chr) * (float)edt[1] * 0.01f * CHIFF_E;       /* the rimshot into the echo: the more washed, the more */
+    float chl, chr, c1l, c1r;
+    chiff_process(0, &chl, &chr); chiff_process(1, &c1l, &c1r);
+    chl += c1l; chr += c1r;
+    snd_bass += 0.5f * (chf[0].lp[0] + chf[0].lp[1]) * (float)edt[0][1] * 0.01f * CHIFF_E + 0.5f * (c1l + c1r) * (float)edt[1][1] * 0.01f * CHIFF_E;       /* the rimshot into the echo: the more washed, the more */
     snd_bass += 0.5f * (padl + padr) * knob(L_PAD, 2) * 2.0f;           /* the bed into the echo: its own amount */
 
     float side = wet * 0.55f, dubl, dubr;
@@ -722,7 +730,7 @@ static void engine_clear(void)
     hs_pos = (float)HAT_N;
     dub_clear();
     pad_g = 0.0f;
-    ch_pos = (float)CHIFF_N; ch_lp[0] = ch_lp[1] = 0.0f;
+    for (int g = 0; g < 2; g++) { chf[g].pos = (float)CHIFF_N; chf[g].lp[0] = chf[g].lp[1] = 0.0f; }
     memset(bl_l1, 0, sizeof bl_l1); memset(bl_l2, 0, sizeof bl_l2); memset(bl_l3, 0, sizeof bl_l3);
     memset(bl_r1, 0, sizeof bl_r1); memset(bl_r2, 0, sizeof bl_r2); memset(bl_r3, 0, sizeof bl_r3);
     memset(bl_xl, 0, sizeof bl_xl); memset(bl_xr, 0, sizeof bl_xr);

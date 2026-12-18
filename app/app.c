@@ -29,7 +29,7 @@ static struct {
     uint32_t look_until;                /* SEQ: a bar picked with SELECT stays until then */
     uint32_t cpu_peak, cpu_next, peak_at;
     uint8_t sel_tap;
-    uint8_t epage;                      /* ECHO: the page of four, 0 or 1 */
+    uint8_t epage, edit_to;                      /* ECHO: the page of four, 0 or 1 */
     uint8_t rview;                      /* REC: the bar on show */
     uint32_t rman;                      /* REC: a bar picked with SELECT stays until then */
     uint32_t ghost_until;               /* GHOST just switched on: its name in the middle */
@@ -544,7 +544,8 @@ static void input(void)
             if (d[EN_PRESET] || d[EN_ALGO]) ui.epage ^= 1u;                 /* PRESETS or ALGORITHM: the other page */
             for (int k = 0; k < 4; k++) turn(&bec[ui.epage * 4 + k], d[EN_K1 + k], 2, 0, 100);
         } else if (ui.page == PG_EDIT) {       /* K1 CHIFF, K2 HAZE, K3 BLOOM, K4 TUNE */
-            for (int k = 0; k < 4; k++) turn(&edt[k], d[EN_K1 + k], 2, 0, 100);
+            if (ds) ui.edit_to ^= 1u;                                       /* SELECT: the chords or the bass */
+            for (int k = 0; k < 4; k++) turn(&edt[ui.edit_to][k], d[EN_K1 + k], 2, 0, 100);
         } else if (ui.page == PG_ENV) {        /* SELECT the target; K1 ATTACK, K2 RESO, K3 HI CUT, K4 LO CUT */
             if (ds) ui.cut_to = (uint8_t)((ui.cut_to + NT + 1 + ds) % (NT + 1));
             for (int i = 0; i < NT; i++) {
@@ -1051,9 +1052,15 @@ static void draw_edit(void)
     uint32_t now = plat_ms();
     float ea = now - ed_hit < 2500u ? (float)(now - ed_hit) * 0.001f : (float)(now % 1600u) * 0.001f;
     float t = (float)now * 0.001f;
-    float fch = (float)edt[0] * 0.01f, fhz = (float)edt[1] * 0.01f, fbl = (float)edt[2] * 0.01f, tu = ((float)edt[3] - 50.0f) * 0.02f;
-    uint16_t tc = LCOL[L_CHORDS];
-    txt(8, 6, &FONT_XS, "EDIT", INK);
+    const uint8_t *ev = edt[ui.edit_to];
+    float fch = (float)ev[0] * 0.01f, fhz = (float)ev[1] * 0.01f, fbl = (float)ev[2] * 0.01f, tu = ((float)ev[3] - 50.0f) * 0.02f;
+    uint16_t tc = LCOL[ui.edit_to ? L_BASS : L_CHORDS];
+    for (int i = 0; i < 2; i++) {          /* SELECT: the chords or the bass */
+        int x = 2 + 48 * i;
+        if (i == ui.edit_to) box(x, 2, 45, 18, LCOL[i ? L_BASS : L_CHORDS]);
+        else box(x, 18, 45, 2, DIM);
+        txt(x + (45 - text_w(&FONT_XS, i ? "BASS" : "CHORDS")) / 2, 5, &FONT_XS, i ? "BASS" : "CHORDS", i == ui.edit_to ? C_BLACK : SOFT);
+    }
     for (int q = 0; q < 4; q++) {
         int x = q & 1 ? 124 : 8, y = q & 2 ? 108 : 22;
         box(x, y, 108, 1, DIM); box(x, y + 77, 108, 1, DIM); box(x, y, 1, 78, DIM); box(x + 107, y, 1, 78, DIM);
@@ -1063,13 +1070,13 @@ static void draw_edit(void)
         int cx = 62, cy = 70;
         int h = (int)(34.0f * fm_expf(-ea * 2.0f));
         box(cx - 1, cy + 14 - h, 2, h, tc);
-        int nd = 3 + (int)(fch * 11.0f);
+        int nd = (int)(fch * 14.0f);
         float life = 1.0f - ea / 0.9f;
         for (int i = 0; i < nd && life > 0.0f; i++) {
             float a = (float)i * 2.399f, rr = 0.45f + 0.55f * FRAC((float)i * 0.618f);
             float rad = (3.0f + ea * 90.0f) * rr * (0.4f + 0.6f * fch);
             int dx = cx + (int)(rad * fm_sin_turns(FRAC(a * 0.1592f + 0.25f))), dy = cy - 20 + (int)(rad * 0.8f * fm_sin_turns(FRAC(a * 0.1592f)));
-            box(dx, dy, 2, 2, fade(INK, life * (0.3f + 0.7f * fch)));
+            box(dx, dy, 2, 2, fade(INK, life * (0.35f + 0.65f * fch)));
         }
     }
     {   /* HAZE: the repeats as rings, the washier the longer and softer they run */
@@ -1102,14 +1109,15 @@ static void draw_edit(void)
             if (i) { cv_line(x - 2, py + band_o, x, y1 + band_o, fc(DIM2)); cv_line(x - 2, qy + band_o, x, y2 + band_o, fc(tc)); }
             py = y1; qy = y2;
         }
-        char b[6]; int n = 0, cents = (int)edt[3] - 50;
+        char b[6]; int n = 0, cents = (int)ev[3] - 50;
         b[n++] = cents < 0 ? '-' : '+';
         n += put_num(b + n, cents < 0 ? -cents : cents);
         b[n++] = 'C'; b[n] = 0;
         txt(124 + 103 - text_w(&FONT_XS, b), 108 + 5, &FONT_XS, b, cents ? INK : SOFT);
     }
-    bars4(EN, edt);
+    bars4(EN, ev);
     txt(8, 190, &FONT_XS, "EDIT OR HOME: EXIT", SOFT);
+    txt(232 - text_w(&FONT_XS, "SELECT: VOICE"), 190, &FONT_XS, "SELECT: VOICE", INK);
 }
 
 static void draw_page(void)
@@ -1295,7 +1303,7 @@ void app_frame(void)
         if (v > pv + 0.05f && now - echo_hit[1] > 200u) { echo_hit[0] = echo_hit[1]; echo_hit[1] = now; }
         pv = v;
         static float pe;
-        float e = vu[0];
+        float e = vu[ui.edit_to];
         if (e > pe + 0.05f && now - ed_hit > 200u) ed_hit = now;       /* the EDIT page: a chord starts its pictures */
         pe = e;
     }
