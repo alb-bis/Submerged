@@ -26,8 +26,8 @@ static float fwrap(float x, float m) { return x - ffloor(x / m) * m; }
 #define fmodf fwrap
 static float ease(float x) { x = clampf(x, 0, 1); return x * x * (3 - 2 * x); }
 
-static uint8_t ipx[BH][W][3] PLAT_POOL;
-static float izb[BH][W] PLAT_POOL;
+static uint8_t (*const ipx)[W][3] = (uint8_t (*)[W][3])fxu.raw;                  /* the dub effects' buffers: see fx.h */
+static float (*const izb)[W] = (float (*)[W])(fxu.raw + BH * W * 3);
 static int by0;                          /* the band's first row */
 static v3 cam, cr, cu, cf;
 static float foc, travel;

@@ -229,7 +229,18 @@ static void fx_process(int i, float *l, float *r, float t16, float spb)
 /* ---- K1-K4: four dub effects, one of each, shared; every layer sends by its own amounts. 11025 Hz. ---- */
 #define DL_N 8192                           /* three sixteenths at 70 BPM and more */
 #define SW_N 12288                          /* SWELL: half a bar (at most 1.1 s) */
-static int16_t run_b[DL_N] PLAT_POOL, orb_l[DL_N] PLAT_POOL, orb_r[DL_N] PLAT_POOL, sw_b[2 * SW_N] PLAT_POOL;
+/* RUNAWAY, ORBIT and SWELL's buffers are also the intro's picture (intro.h): it only lasts seven seconds, and nothing
+ * else needs them until it ends. pool_hold: the intro has them, the dub effects stay out; fx_pool_release() hands them over */
+static union {
+    struct { int16_t sw[2 * SW_N], run[DL_N], ol[DL_N], orr[DL_N]; } f;
+    float align_;
+    uint8_t raw[1];
+} fxu PLAT_POOL;
+#define sw_b fxu.f.sw
+#define run_b fxu.f.run
+#define orb_l fxu.f.ol
+#define orb_r fxu.f.orr
+static volatile uint8_t pool_hold = 1;
 static struct {
     float in[3], out[2], run_lp, run_hp, lo, bd, last[2], sw_lp, rise_lo[NT][2], rise_bd[NT][2], rise_g[NT];
     int w, odd, sw_w, sw_i, sw_half;
@@ -259,6 +270,7 @@ static int16_t pack(float x) { return (int16_t)clamp((int32_t)(x * 16000.0f), -3
 /* run, orb, sw: what the layers send; spb: samples a sixteenth; pos: 0..1 through two bars; half: which half bar */
 static void dub_process(float run, float orb, float sw, float spb, float pos, int half, float *outl, float *outr)
 {
+    if (pool_hold) { *outl = *outr = 0.0f; return; }
     nf.in[0] += run * 0.5f; nf.in[1] += orb * 0.5f; nf.in[2] += sw * 0.5f;
     if (nf.odd ^= 1) { *outl = nf.out[0]; *outr = nf.out[1]; return; }
     float ra = 0.0f, amo = 0.0f;
@@ -350,6 +362,14 @@ static float bdub_process(float in, float spb)
     bd_b[bd_w] = bd_enc(fm_tanhf(u * 0.7f) * (1.0f / 0.7f));               /* a soft ceiling, far above the usual level */
     if (++bd_w >= BD_N) bd_w = 0;
     return back;
+}
+
+static void fx_pool_release(void)
+{
+    for (int i = 0; i < DL_N; i++) run_b[i] = orb_l[i] = orb_r[i] = 0;
+    for (int i = 0; i < 2 * SW_N; i++) sw_b[i] = 0;
+    memset(&nf, 0, sizeof nf);
+    pool_hold = 0;
 }
 
 static void dub_clear(void)

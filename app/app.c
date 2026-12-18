@@ -266,6 +266,7 @@ static void intro_start(void)
 
 static void intro_end(void)
 {
+    fx_pool_release();
     intro = 0;
     intro_gain = 1.0f;
     ui.keys = plat_keys(); ui.btn = plat_buttons();    /* the key that skipped does nothing else */
