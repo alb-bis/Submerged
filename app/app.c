@@ -206,7 +206,7 @@ static void song_defaults(void)
     memset(&song, 0, sizeof song);
     song.magic = SONG_MAGIC;
     memcpy(song.p, P, sizeof P);
-    static const uint8_t SH[4] = {66, 0, 0, 80};
+    static const uint8_t SH[4] = {66, 1, 1, 80};      /* (0 is MUTE) */
     memcpy(song.shape, SH, sizeof SH);
     scenes_default();
     scene_req = -1;
@@ -239,6 +239,10 @@ void app_init(void)
     if (plat_store_load(OBJ_SETTINGS, &song, sizeof song) != (int)sizeof song || !song_ok())
         song_defaults();
     song.p[L_HISS][3] = 0;              /* HISS: off at power-on, whatever was saved */
+    for (int l = 0; l < 4; l++) {       /* a shape of 0 is MUTE now: what was 0 before is the first step */
+        if (song.shape[l] == 0) song.shape[l] = 1;
+        if (song.mute >> l & 1u) song.shape[l] = 0;
+    }
     bpm_to = song.bpm;
     bank_build();
     }
@@ -404,6 +408,16 @@ static void turn(uint8_t *v, int d, int step, int lo, int hi)
     *v = (uint8_t)clamp((int32_t)*v + d * step, lo, hi);
 }
 
+/* a shape knob: at 0 the layer is muted, and any other value plays it again */
+static void shape_turn(int l, int32_t d)
+{
+    int was = song.shape[l];
+    turn(&song.shape[l], (int)d, 2, 0, 100);
+    if (song.shape[l] == 0) song.mute |= (uint8_t)(1u << l);
+    else song.mute &= (uint8_t)~(1u << l);
+    if ((was == 0) != (song.shape[l] == 0)) app_say(LNAME[l], song.shape[l] ? "ON" : "MUTED");
+}
+
 static void input(void)
 {
     static const uint8_t WK[16] = PLAT_WHITE_KEYS;
@@ -465,10 +479,6 @@ static void input(void)
     if (!playing && ui.rec) { ui.rec = REC_OFF; count_in = 0; }
     if (down & 1u << B_ARP && btn >> B_SEL & 1u)
         take_undo();
-    else if (down & 1u << B_ARP && ui.page != PG_HOME && ui.page != PG_TIDE) {
-        song.mute ^= (uint8_t)(1u << ui.layer);
-        app_say(LNAME[ui.layer], song.mute >> ui.layer & 1u ? "MUTED" : "ON");
-    }
     int oct = (down >> B_OCTUP & 1u) - (down >> B_OCTDN & 1u);
     if (oct && (btn >> B_SEL & 1u)) {    /* SEL + OCT: the chords a semitone up or down; again: natural */
         ui.acc = (int8_t)(oct > 0 ? (ui.acc > 0 ? 0 : 1) : (ui.acc < 0 ? 0 : -1));
@@ -529,7 +539,7 @@ static void input(void)
             turn(&song.tail, d[EN_K4], 2, 0, 100);
         } else if (ui.page == PG_HOME) {            /* K1-K4: the shapes. SELECT picks a global, ALGORITHM turns it */
             for (int k = 0; k < 4; k++) {
-                turn(&song.shape[k], d[EN_K1 + k], 2, 0, 100);
+                shape_turn(k, d[EN_K1 + k]);
                 if (d[EN_K1 + k]) { ui.zoom = (uint8_t)k; ui.zoom_until = plat_ms() + 1500u; }
             }
             ui.sel = (uint8_t)((ui.sel + 7 + ds) % 7);
@@ -546,7 +556,7 @@ static void input(void)
                 turn(ui.page == PG_LAYER && ui.sub && ui.layer == L_BASS ? &bec[k] : &song.p[ui.layer][k], d[EN_K1 + k], 2, 0, 100);
             if (!(ui.page == PG_SEQ && ui.held >= 0)) {
                 if (ui.layer == L_CHORDS) chord_turn(d[EN_ALGO]);
-                else if (ui.layer != L_HISS) turn(&song.shape[ui.layer], d[EN_ALGO], 2, 0, 100);
+                else if (ui.layer != L_HISS) shape_turn(ui.layer, d[EN_ALGO]);
             }
         }
         if (ui.page == PG_SEQ) {      /* one page: a white key sets or takes a step; held, ALGORITHM its note, SELECT its type */
@@ -853,7 +863,7 @@ static void draw_glo(void)
         {{"HOME", "LAYERS; AGAIN: GHOST"}, {"PLAY", "START, STOP"}, {"PRESETS", "SCENE (IN HOME)"}, {"K1-K4", "SHAPE"},
          {"SELECT", "PICK A VALUE"}, {"ALGO", "SET IT, OR CHORD"}},
         {{"WHITE", "CHORDS"}, {"BLACK", "HOME: SOUNDS"}, {"SEL+OCT+", "SHARP #"}, {"SEL+OCT-", "FLAT b"},
-         {"OCT -+", "CHORD OCTAVE"}, {"ARP", "MUTE A LAYER"}},
+         {"OCT -+", "CHORD OCTAVE"}, {"SHAPE 0", "MUTES"}},
         {{"SEL", "PAGES; BASS ECHO"}, {"SEQ", "STEPS"}, {"STEP+ALGO", "ITS NOTE"}, {"STEP+SEL", "CHORD TYPE"},
          {"SEQ+OCT", "1, 2, 4 BARS"}, {"SAVE", "KEEP IT ALL"}},
         {{"REC", "RECORD A LOOP"}, {"SEL+REC", "LOOP BARS"}, {"SEL+ARP", "UNDO, CLEAR"}, {"LFO", "TIDE"},
@@ -971,7 +981,7 @@ static void draw_page(void)
     } else if (ui.page == PG_LAYER) {
         int echo = ui.sub && ui.layer == L_BASS;
         header(echo ? "BASS ECHO" : LNAME[ui.layer]);
-        if (song.mute >> ui.layer & 1u) txt(8, 28, &FONT_XS, "MUTED  (ARP)", RUST);
+        if (song.mute >> ui.layer & 1u) txt(8, 28, &FONT_XS, "MUTED  (SHAPE 0)", RUST);
         wave(ui.layer, 114, 70, LCOL[ui.layer], t);
         txt(8, 190, &FONT_XS, ui.layer == L_HISS ? "SELECT: INSTRUMENT" : ui.layer == L_BASS ? "SEL: SOUND / ECHO   SELECT: NEXT" : "SELECT: INSTRUMENT   SEQ: STEPS", SOFT);
         if (ui.layer == L_CHORDS) { txt(160, 28, &FONT_XS, "CHORD", SOFT); txt(208, 28, &FONT_XS, TN[ui.type], INK); }
