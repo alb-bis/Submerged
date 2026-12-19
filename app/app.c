@@ -82,6 +82,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 void app_panic(void) { playing = 0; engine_clear(); }
 
 /* ------------------------------------------------------------------- song --- */
+static struct { uint32_t at; uint8_t l, note, type; } recent[6];   /* the last hits, for a REC that starts just after the bar line */
+static uint8_t recent_i;
 static uint8_t back[4][NLOOP], back_t[NLOOP];      /* before the last take, for SEL + REC */
 static uint8_t took;
 
@@ -375,6 +377,11 @@ static void play_key(int k)
     if (l == L_CHORDS) { follow = (int8_t)((note - 48 + 126) % 12 - 6); prog = 0; }   /* from C, the shortest way; the player leads */
     hit_type = ui.type;
     hit_req[l] = (int16_t)note;
+    if (playing) {
+        uint32_t cur = step_count - (step_left > SR * 15.0f / (float)song.bpm * 0.5f ? 1u : 0u);
+        recent[recent_i].at = cur; recent[recent_i].l = (uint8_t)l; recent[recent_i].note = (uint8_t)note; recent[recent_i].type = ui.type;
+        recent_i = (uint8_t)((recent_i + 1u) % 6u);
+    }
     if (ui.rec == REC_ON && playing) {
         float spb = SR * 15.0f / (float)song.bpm;
         uint32_t at = loop_at(step_count - (step_left > spb * 0.5f ? 1u : 0u));
@@ -382,6 +389,8 @@ static void play_key(int k)
         if (l == L_CHORDS) song.ltype[at] = ui.type;
     }
 }
+
+static int loop_any(void);
 
 /* REC, as MemCard's: one bar counted in, then what you play goes into the loop; again stops. SEL + REC: its length.
  * on the REC page, SEL alone: the last take undone, once more the loop emptied */
@@ -396,8 +405,24 @@ static void rec_button(int sel)
     }
     if (ui.rec) { ui.rec = REC_OFF; rec_armed = 0; count_in = 0; app_say("REC", "OFF"); return; }
     memcpy(back, song.loop, sizeof back); memcpy(back_t, song.ltype, sizeof back_t); took = 1;
-    ui.rec = REC_ARM;
     rec_armed = 1;
+    if (playing) {                       /* pressed within two sixteenths of the bar line: it starts there, with what was just played */
+        float spb = SR * 15.0f / (float)song.bpm;
+        uint32_t cur = step_count - (step_left > spb * 0.5f ? 1u : 0u), ph = cur % 16u;
+        if (ph < 2u) {
+            if (!loop_any()) song.loop_org = (uint8_t)(cur - ph);
+            for (int i = 0; i < 6; i++)
+                if (recent[i].note && recent[i].at >= cur - ph && recent[i].at <= cur && recent[i].l < 4) {
+                    uint32_t at = loop_at(recent[i].at);
+                    song.loop[recent[i].l][at] = recent[i].note;
+                    if (recent[i].l == L_CHORDS) song.ltype[at] = recent[i].type;
+                }
+            ui.rec = REC_ON; count_in = 0;
+            app_say("REC", "NOW");
+            return;
+        }
+    }
+    ui.rec = REC_ARM;
     if (!playing) { step_count = 0; step_left = 0.0f; count_in = 17; playing = 1; }
     else count_in = 17 + (int)(15u - (step_count + 15u) % 16u);
 }
@@ -637,7 +662,7 @@ static void input(void)
     ui.keys = keys;
     ui.btn = btn;
 
-    uint32_t lit = btn | (playing ? 1u << B_PLAY : 0u) | (ui.rec == REC_ON || (ui.rec == REC_ARM && plat_ms() % 300u < 150u) ? 1u << B_REC : 0u);
+    uint32_t lit = btn | (playing ? 1u << B_PLAY : 0u) | (ui.rec == REC_ON || (ui.rec == REC_ARM && plat_ms() % (count_in <= 4 ? 140u : 300u) < (count_in <= 4 ? 70u : 150u)) ? 1u << B_REC : 0u);
     uint32_t klit = keys;
     for (int i = 0; i < NT; i++)
         if (ui.fx_lat[i]) lit |= 1u << B_FX;
@@ -782,6 +807,13 @@ static void draw_beats(void)
 static void header(const char *name)
 {
     const char *h = plat_ms() < ui.msg_until ? ui.msg : name;
+    char cnt[12];
+    if (ui.rec == REC_ARM && count_in > 0) {        /* how many beats until REC records */
+        int n = (count_in + 3) / 4;
+        cnt[0] = 'R'; cnt[1] = 'E'; cnt[2] = 'C'; cnt[3] = ' '; cnt[4] = 'I'; cnt[5] = 'N'; cnt[6] = ' ';
+        cnt[7] = (char)(n >= 10 ? '0' + n / 10 : '0' + n); cnt[8] = n >= 10 ? (char)('0' + n % 10) : 0; cnt[9] = 0;
+        h = cnt;
+    }
     for (int x = 8; *h; h++) {                /* letters apart */
         char ch[2] = {*h, 0};
         txt(x, 4, &FONT_B, ch, INK);
