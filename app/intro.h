@@ -388,8 +388,9 @@ static void intro_draw(uint32_t ms)
                 if (y >= oy && y < oy + 120) cv_rect(0, y - oy, 240, 1, P(0, name));
             float fade = rise * words;                /* the credits come in as it does */
             if (fade > 0.02f) {
-                cv_text((240 - text_w(&JOST_S, "by alb:bis")) / 2, 206 - oy, &JOST_S, "by alb:bis", ink(fade));
-                cv_text((240 - text_w(&JOST_XS, "ver. " APP_VERSION)) / 2, 225 - oy, &JOST_XS, "ver. " APP_VERSION, ink(fade));
+                cv_text((240 - text_w(&JOST_XS, "A DUB TECHNO EXPERIENCE")) / 2, 202 - oy, &JOST_XS, "A DUB TECHNO EXPERIENCE", ink(fade));
+                cv_text((240 - text_w(&JOST_XS, "ver. " APP_VERSION)) / 2, 228 - oy, &JOST_XS, "ver. " APP_VERSION, ink(fade));
+                cv_text((240 - text_w(&JOST_S, "by alb:bis")) / 2, 213 - oy, &JOST_S, "by alb:bis", ink(fade));
             }
         }
         cv_blit(0, (uint32_t)oy);
