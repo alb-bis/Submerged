@@ -46,6 +46,10 @@ jobs:
           emcc --version | head -1
           base/.venv/bin/python base/tools/build.py app --web
           ls -la app/build/emu
+          # the same firmware as an .rfm1, for RemoteFM1 (a host app): attach it to the release
+          v=$(sed -n 's/^#define APP_VERSION "\(.*\)"/\1/p' app/app.h)
+          base/.venv/bin/python base/tools/build.py app --rfm1 --release "$v"
+          ls -la app/build/*.rfm1
 
       - name: The site
         run: |
@@ -60,6 +64,12 @@ jobs:
           <p>A dark dub machine for the M-VAVE FM-1, by alb:bis.</p>
           <ul><li><a href="play/">Play it in the browser</a></li><li><a href="cheatsheet.html">Cheat sheet</a></li><li><a href="https://github.com/alb-bis/Submerged">Source on GitHub</a></li></ul>
           HTML
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rfm1
+          path: app/build/*.rfm1
+          if-no-files-found: error
 
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa   # v3.0.1
         with:
