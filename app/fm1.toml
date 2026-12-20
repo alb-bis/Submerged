@@ -1,7 +1,7 @@
 # Submerged: build settings (base/tools/build.py app)
 name = "SUBMERGED"
 words = "words.tsv"
-id_prefix = "FM-1_88"
+id_prefix = "FM-1_89"
 usb_manufacturer = "Submerged"
 usb_product = "Submerged FM-1"
 o2 = []
