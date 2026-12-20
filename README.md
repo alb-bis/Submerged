@@ -1,8 +1,10 @@
 # Submerged
 
+<p align="center"><img src="docs/img/cover.png" width="320" alt="Submerged, a dark dub machine"></p>
+
 Version **1.0** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
 
-Status: early draft. It runs in the fm1-base simulator, and 0.4.1 has been tried on a real FM-1: the intro and the synth work. CPU load and dropouts of the newer effects (the ARP echo above all) are still to be measured on the device (GLO shows them).
+Status: 1.0. It runs in the fm1-base simulator and has been tried on a real FM-1, where GLO shows the CPU load and dropouts.
 
 ## Layers
 
