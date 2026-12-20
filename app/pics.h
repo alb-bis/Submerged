@@ -11,7 +11,7 @@ enum {
 };
 
 static void ln(int x0, int y0, int x1, int y1, uint16_t c) { cv_line(x0, y0 + band_o, x1, y1 + band_o, fc(c)); }
-static void ring(int cx, int cy, float r, uint16_t c)
+static void pic_ring(int cx, int cy, float r, uint16_t c)
 {
     int px = 0, py = 0;
     for (int s = 0; s <= 24; s++) {
@@ -69,7 +69,7 @@ static void pic(int id, float f, int cx, int cy, float t, float ea, uint16_t col
     } break;
     case PC_TIME: {                              /* a hand round a clock: one turn takes the bars the knob says */
         int bars = 1 << (int)(f * 4.0f + 0.5f);
-        ring(cx, cy + 4, 26.0f, DIM);
+        pic_ring(cx, cy + 4, 26.0f, DIM);
         float a = t / (float)bars * 0.4f;
         ln(cx, cy + 4, cx + (int)(24.0f * sn(a)), cy + 4 - (int)(24.0f * sn(a + 0.25f)), INK);
         for (int k = 0; k < bars && bars < 17; k++) box(cx + (int)(26.0f * sn((float)k / (float)bars)) - 1, cy + 3 - (int)(26.0f * sn((float)k / (float)bars + 0.25f)), 3, 3, SOFT);
@@ -105,8 +105,8 @@ static void pic(int id, float f, int cx, int cy, float t, float ea, uint16_t col
     case PC_SEND: {                              /* what goes to the echo: more of it, and wider */
         ln(x0, cy + 4, x0 + 32, cy + 4, SOFT);
         for (int n = 0; n < 3; n++) { float u = FRAC(t * 1.1f + (float)n / 3.0f); box(x0 + (int)(u * 32.0f), cy + 2, 3, 4, fade(INK, f * (1.0f - u))); }
-        ring(cx + 22, cy + 4, 10.0f + f * 16.0f, fade(col, 0.35f + 0.6f * f));
-        ring(cx + 22, cy + 4, 5.0f + f * 8.0f, fade(col, 0.6f));
+        pic_ring(cx + 22, cy + 4, 10.0f + f * 16.0f, fade(col, 0.35f + 0.6f * f));
+        pic_ring(cx + 22, cy + 4, 5.0f + f * 8.0f, fade(col, 0.6f));
     } break;
     case PC_CROSS: {                             /* the repeats leaning from one side to the other */
         ln(cx, cy - 16, cx, b, DIM);
@@ -127,7 +127,7 @@ static void pic(int id, float f, int cx, int cy, float t, float ea, uint16_t col
     case PC_REV: {                               /* what the echo gives the reverb */
         for (int n = 0; n < 4; n++) {
             float u = FRAC(t * 0.5f + (float)n * 0.25f);
-            ring(cx, cy + 4, 4.0f + u * 30.0f, fade(col, f * (1.0f - u)));
+            pic_ring(cx, cy + 4, 4.0f + u * 30.0f, fade(col, f * (1.0f - u)));
         }
         box(cx - 2, cy + 2, 4, 4, INK);
     } break;

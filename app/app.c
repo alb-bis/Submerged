@@ -1097,15 +1097,15 @@ static void draw_edit(void)
             if (age < 0.0f || age > 1.0f) continue;
             float k = (1.0f - 0.45f * (1.0f - fhz)) ;
             for (int m = 0; m < n; m++) k *= 0.55f + 0.35f * fhz;
-            ring(cx + (n & 1 ? 6 : -6) * (n ? 1 : 0), cy, 4.0f + age * 30.0f, fade(INK, k * (1.0f - age) * (0.35f + 0.65f * fhz)));
+            pic_ring(cx + (n & 1 ? 6 : -6) * (n ? 1 : 0), cy, 4.0f + age * 30.0f, fade(INK, k * (1.0f - age) * (0.35f + 0.65f * fhz)));
         }
         box(cx - 2, cy - 2, 4, 4, INK);
     }
     {   /* BLOOM: one dot that opens into two, apart as far as the knob says */
         int cx = 62, cy = 150;
         float d = fbl * 30.0f * (1.0f - fm_expf(-ea * 2.5f));
-        ring(cx - (int)d, cy, 10.0f, tc);
-        ring(cx + (int)d, cy, 10.0f, INK);
+        pic_ring(cx - (int)d, cy, 10.0f, tc);
+        pic_ring(cx + (int)d, cy, 10.0f, INK);
         box(cx - 1, cy - 1, 3, 3, SOFT);
     }
     {   /* TUNE: the chords' wave against a steady one: flat, level or sharp */
