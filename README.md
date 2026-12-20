@@ -37,6 +37,31 @@ CHORDS, BASS, KICK, HATS, HISS, and PAD. All synthesised. PAD has no row in HOME
 
 The pages of four knobs (the instruments, ENV, TIDE, ECHO and EDIT) draw one small animated picture a knob: its attack, its filter edge, its water level, its repeats.
 
+## Screens
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/img/intro.png" width="100%" alt="Intro"><br><b>Intro</b><br>Seven seconds of night road. Any key skips it.</td>
+<td width="33%" valign="top"><img src="docs/img/home.png" width="100%" alt="HOME"><br><b>HOME</b><br>The five layers. K1-K4 shape them; SELECT picks DARK, NIGHT, WEAR, BPM, DRIFT or HISS.</td>
+<td width="33%" valign="top"><img src="docs/img/layer.png" width="100%" alt="Layer page"><br><b>Layer page</b><br>SEL from any page. Four small pictures show what each knob does.</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><img src="docs/img/seq.png" width="100%" alt="SEQ"><br><b>SEQ</b><br>16 steps a bar, each with its note, for the layer you are on.</td>
+<td width="33%" valign="top"><img src="docs/img/env.png" width="100%" alt="ENV"><br><b>ENV</b><br>Attack, reso, hi cut and lo cut for each voice.</td>
+<td width="33%" valign="top"><img src="docs/img/echo1.png" width="100%" alt="ECHO (1/2)"><br><b>ECHO (1/2)</b><br>ARP. Time, feed, tone and send of the dub echo.</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><img src="docs/img/echo2.png" width="100%" alt="ECHO (2/2)"><br><b>ECHO (2/2)</b><br>Cross, wobble, voice and the reverb it feeds.</td>
+<td width="33%" valign="top"><img src="docs/img/tide.png" width="100%" alt="TIDE"><br><b>TIDE</b><br>LFO. The mix sinks and rises; MURK and TAIL.</td>
+<td width="33%" valign="top"><img src="docs/img/edit.png" width="100%" alt="EDIT"><br><b>EDIT</b><br>Chiff, haze, bloom and tune, for the chords or the bass.</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><img src="docs/img/fx.png" width="100%" alt="FX"><br><b>FX</b><br>26 punch-in effects. Tap latches, hold is momentary.</td>
+<td width="33%" valign="top"><img src="docs/img/rec.png" width="100%" alt="REC"><br><b>REC</b><br>The header counts the beats left. Press in the first two sixteenths and it starts at once.</td>
+<td width="33%" valign="top"><img src="docs/img/glo.png" width="100%" alt="GLO"><br><b>GLO</b><br>A short guide on the device, then CPU and version.</td>
+</tr>
+</table>
+
 ## Building
 
 GitHub Actions builds the firmware on every push. The `.fwsc` package is in the `firmware` artifact of the run.
