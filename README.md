@@ -6,6 +6,8 @@ Version **1.0** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a 
 
 Status: 1.0. It runs in the fm1-base simulator and has been tried on a real FM-1, where GLO shows the CPU load and dropouts.
 
+Cheat sheet: [web page](https://alb-bis.github.io/Submerged/cheatsheet.html) or [PDF](docs/cheatsheet.pdf). Video: [a 46-second reel](docs/submerged-reel.mp4).
+
 ## Layers
 
 CHORDS, BASS, KICK, HATS, HISS, and PAD. All synthesised. PAD has no row in HOME: it is a bed under everything, the notes of the playing chord folded into one octave, pure sines, dark and slow, that dips and retunes when the chord changes. It is on the SEL pages (SELECT after HISS): K1 TONE, K2 SWAY, K3 ECHO (how much goes into the echo's input), K4 LEVEL (0 is off). It is kept with SAVE; a song saved before PAD still loads, with PAD at its defaults.

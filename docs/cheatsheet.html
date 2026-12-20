@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Submerged: cheat sheet</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  :root { --bg: #0c1718; --card: #12262a; --ink: #e4efec; --dim: #8fb0ab; --acc: #6fd3c9; --acc2: #d9a85b; }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body { margin: 0 auto; max-width: 1100px; padding: 24px 22px 28px; background: var(--bg); color: var(--ink);
+         font: 14px/1.42 "Jost", "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+           border-bottom: 1px solid #25464b; padding-bottom: 10px; margin-bottom: 16px; }
+  h1 { margin: 0; font-size: 30px; letter-spacing: .04em; color: var(--acc); font-weight: 600; }
+  header p { margin: 0; color: var(--dim); font-size: 13px; }
+  .grid { column-count: 3; column-gap: 12px; }
+  section { display: inline-block; width: 100%; margin: 0 0 12px; background: var(--card); border: 1px solid #1f3d42; border-radius: 8px; padding: 10px 12px 11px; break-inside: avoid; }
+  h2 { margin: 0 0 6px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--acc2); font-weight: 600; }
+  dl { margin: 0; }
+  dt { display: inline; font-weight: 600; color: var(--acc); }
+  dd { display: inline; margin: 0; }
+  dd::after { content: ""; display: block; margin-bottom: 4px; }
+  dt::after { content: "  "; }
+  .k { font-weight: 600; color: var(--ink); }
+  .note { color: var(--dim); font-size: 12.5px; }
+  footer { margin-top: 14px; color: var(--dim); font-size: 12px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  a { color: var(--acc); }
+  @media (max-width: 860px) { .grid { column-count: 2; } }
+  @media (max-width: 560px) { .grid { column-count: 1; } }
+  @media print {
+    html, body { background: #fff; color: #111; }
+    body { padding: 0; max-width: none; font-size: 10.6px; line-height: 1.32; }
+    h1 { color: #0d5c55; font-size: 24px; }
+    header { border-color: #bbb; margin-bottom: 8px; padding-bottom: 6px; }
+    header p, .note, footer { color: #555; }
+    section { background: #fff; border: 1px solid #bbb; padding: 6px 8px 6px; }
+    .grid { column-gap: 8px; }
+    section { margin-bottom: 8px; }
+    h2 { color: #8a5a10; margin-bottom: 4px; }
+    dt { color: #0d5c55; }
+    .k { color: #111; }
+    a { color: #0d5c55; }
+    dd::after { margin-bottom: 2px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>SUBMERGED</h1>
+  <p>Cheat sheet for the M-VAVE FM-1 firmware. A dark dub machine: five layers you play and sequence, a page of punch-in effects, and a ghost that answers your chords.</p>
+</header>
+
+<div class="grid">
+
+<section>
+  <h2>Start</h2>
+  <dl>
+    <dt>Power on</dt><dd>Seven-second intro, any key skips it. The loop is already playing when it ends.</dd>
+    <dt>PLAY</dt><dd>Start and stop. HISS fades out and in with it.</dd>
+    <dt>SAVE</dt><dd>Keeps patterns and sounds over power-off. ECHO, EDIT and ENV values are not kept.</dd>
+    <dt>GLO</dt><dd>A four-page guide, then CPU now, CPU peak, dropouts and version. GLO turns the page, HOME leaves.</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>HOME</h2>
+  <dl>
+    <dt>K1-K4</dt><dd>SHAPE of CHORDS, BASS, KICK, HATS: sine, triangle, saw, square. On the hats it is DIRT, clean to drowned and driven.</dd>
+    <dt>SELECT</dt><dd>Picks DARK, NIGHT, WEAR, BPM, DRIFT or HISS. ALGORITHM then changes it.</dd>
+    <dt>ALGORITHM</dt><dd>With nothing picked, it chooses the chord the keys play: m7, M7, m9, M9, 7, 9, sus2, sus4, add9, m11, 6, m, maj.</dd>
+    <dt>PRESETS</dt><dd>20 scenes from 112 to 131 BPM, entering at the next bar line. The tempo glides to the scene's, 1 BPM a bar.</dd>
+    <dt>Black keys</dt><dd>Eleven small sounds: drop, sonar, bubbles, swell, chime, creak, buoy, clicks, thud, whale, radio.</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>Ghost</h2>
+  <dl>
+    <dt>HOME on HOME</dt><dd>GHOST on and off (off at power-on). The message says GHOST ON or GHOST OFF.</dd>
+    <dt>How it plays</dt><dd>The two bars before come back reversed, an octave down. Play chords and rest two beats: at the next bar it answers with your rhythm and related notes, closing on the root or fifth.</dd>
+    <dt>Just switched on</dt><dd>It listens for two bars.</dd>
+  </dl>
+  <h2 style="margin-top:8px">Playing</h2>
+  <dl>
+    <dt>Chord keys</dt><dd>The sequenced chords and bass move to the chord you play, until another. C brings them back.</dd>
+    <dt>OCT</dt><dd>An octave down or up.</dd>
+    <dt>SEL + OCT</dt><dd>White keys a semitone up or down. Again: natural.</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>SEL: layer pages</h2>
+  <dl>
+    <dt>SEL</dt><dd>Tap from any page. PRESETS then walks CHORDS, BASS, KICK, HATS, HISS and PAD.</dd>
+    <dt>Layer page</dt><dd>Keys play. K1-K4 shape the sound. ALGORITHM changes the SHAPE (on CHORDS, the chord type). ARP mutes the layer.</dd>
+    <dt>PAD</dt><dd>A bed under everything: the notes of the playing chord folded into one octave, dark and slow. It has no row on HOME.</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>REC</h2>
+  <dl>
+    <dt>1st press</dt><dd>Opens the REC page: one bar at a time, the sequences and your take in red.</dd>
+    <dt>2nd press</dt><dd>Starts. One bar is counted in and the header counts the beats left (REC IN 5). Press in the first two sixteenths of a bar and it starts at once (REC NOW), keeping what you just played.</dd>
+    <dt>3rd press</dt><dd>Stops.</dd>
+    <dt>SELECT</dt><dd>Turns the bars over.</dd>
+    <dt>SEL</dt><dd>On the REC page: undo the last take. Once more: clear the loop.</dd>
+    <dt>SEL + REC</dt><dd>Loop length: 2, 4, 8 or 16 bars.</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>SEQ</h2>
+  <dl>
+    <dt>Page</dt><dd>16 steps a bar, each with its note, for the layer you are on. It follows the bar being played.</dd>
+    <dt>White keys</dt><dd>Set and take steps.</dd>
+    <dt>Step held</dt><dd>ALGORITHM changes its note, SELECT its type (chords).</dd>
+    <dt>SELECT</dt><dd>Bar (it looks at another bar for 4 s).</dd>
+    <dt>OCT</dt><dd>Length: 1, 2 or 4 bars.</dd>
+    <dt>REC</dt><dd>Clears.</dd>
+    <dt>Moving</dt><dd>When the chord loop is done (four bars at least), chords and bass move to a neighbouring chord of the key, often back home.</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>ARP: ECHO</h2>
+  <dl>
+    <dt>SELECT</dt><dd>What feeds the echo: CHORDS (at power-on), BASS, KICK, HATS, ALL. PAD can feed it too.</dd>
+    <dt>Page 1</dt><dd>K1 TIME (1 to 4 sixteenths), K2 FEED, K3 TONE, K4 SEND.</dd>
+    <dt>Page 2</dt><dd>K1 CROSS, K2 WOBBLE, K3 VOICE, K4 REVERB.</dd>
+    <dt>PRESETS / ALGORITHM</dt><dd>Turn the page.</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>EDIT</h2>
+  <p class="note" style="margin:0 0 5px">For the chords or the bass (SELECT).</p>
+  <dl>
+    <dt>K1 CHIFF</dt><dd>A short rimshot on each hit. Starts at 0.</dd>
+    <dt>K2 HAZE</dt><dd>How washed it is, and how much goes into the echo.</dd>
+    <dt>K3 BLOOM</dt><dd>Each hit starts in the middle and its tail opens wide.</dd>
+    <dt>K4 TUNE</dt><dd>Sharp or flat in cents. 50 is level; the chords start at 70, and PAD follows.</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>FX</h2>
+  <dl>
+    <dt>Keys</dt><dd>26 effects and CLEAR. Tap latches, hold is momentary.</dd>
+    <dt>SELECT</dt><dd>Target: CHORDS, BASS, KICK, HATS, ALL.</dd>
+    <dt>K1-K4</dt><dd>RUNAWAY, RISE, ORBIT, SWELL, per target.</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>LFO: TIDE</h2>
+  <dl>
+    <dt>K1</dt><dd>Depth by hand.</dd>
+    <dt>K2</dt><dd>Bars to sink or rise.</dd>
+    <dt>K3</dt><dd>MURK.</dd>
+    <dt>K4</dt><dd>TAIL.</dd>
+    <dt>LFO again</dt><dd>Sink, or rise.</dd>
+  </dl>
+  <h2 style="margin-top:8px">ENV</h2>
+  <dl>
+    <dt>SELECT</dt><dd>CHORDS, BASS, KICK, HATS or ALL.</dd>
+    <dt>K1-K4</dt><dd>ATTACK, RESO, HI CUT (24 dB low-pass), LO CUT (high-pass).</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>Good to know</h2>
+  <p class="note" style="margin:0;font-size:inherit;color:inherit">
+    <span class="k">Scenes.</span> SEQ edits the scene you are in. SAVE keeps the changed ones (8 at most).
+    <span class="k">&nbsp;&nbsp;Pages with four knobs</span> (the layers, ENV, TIDE, ECHO and EDIT) draw one small animated picture a knob.
+    <span class="k">&nbsp;&nbsp;NIGHT</span> is the room next door: the whole mix through a wall, from nothing at 0 to dull and thin at 100 (50 at power-on).
+    <span class="k">&nbsp;&nbsp;Samples</span> are CC0: the hat (freesound 509972) and the rimshot (freesound 875600).
+  </p>
+</section>
+
+</div>
+
+<footer>
+  <span>Submerged by alb:bis, GPL-3.0-only, built on fm1-base.</span>
+  <span><a href="https://github.com/alb-bis/Submerged">github.com/alb-bis/Submerged</a></span>
+</footer>
+</body>
+</html>
