@@ -1,3 +1,11 @@
 {
-  "verify": "hub-e22c049f"
+  "verify": "hub-e22c049f",
+  "displayname": "Submerged",
+  "author": "alb:bis",
+  "what": "A dark dub-techno machine: chords, bass, kick and hats play themselves, drowned in a dub echo. Five layers to play and sequence, a page of punch-in effects, and a ghost that answers your chords.",
+  "kinds": ["groove"],
+  "image": "docs/img/cover.png",
+  "sounds": "own; two CC0 samples (freesound 509972, 875600)",
+  "color": "#1F3A3A",
+  "devices": ["m-vave-fm-1"]
 }
