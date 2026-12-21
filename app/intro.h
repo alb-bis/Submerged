@@ -9,7 +9,7 @@
 #define IK (120.0f / (float)W)           /* a pixel's size in the old 120 scale */
 #define IZ (240 / W)                     /* output pixels to a scene pixel */
 #define SP 17.0f
-#define INTRO_MS 7000u
+#define INTRO_MS 5000u                   /* the road scene is gone: the name, the wheel and the credits, from the title's own moment (4.45 s of the old timeline) to its end (7 s) */
 typedef struct { float x, y, z; } v3;
 static v3 sub(v3 a, v3 b) { return (v3){a.x - b.x, a.y - b.y, a.z - b.z}; }
 static v3 add(v3 a, v3 b) { return (v3){a.x + b.x, a.y + b.y, a.z + b.z}; }
@@ -319,7 +319,7 @@ static void label(int oy, float turn, float a)
 static void intro_draw(uint32_t ms)
 {
     static const uint8_t B[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-    float t = (float)ms * 0.001f;
+    float t = 4.45f + (float)ms * 0.00051f;
     float in = t < 4.4f, words = 1 - ease((t - 6.6f) / 0.4f);
     float name = ease((t - 4.4f) / 0.6f) * words;
     int gain = in ? (int)(256.0f * (1 - ease((t - 3.4f) / 1.0f))) : 0;    /* the scene goes down to black */

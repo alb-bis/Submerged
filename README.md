@@ -2,7 +2,7 @@
 
 <p align="center"><img src="docs/img/cover.png" width="320" alt="Submerged, a dark dub machine"></p>
 
-Version **1.0.3** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
+Version **1.0.4** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
 
 Status: 1.0. It runs in the fm1-base simulator and has been tried on a real FM-1, where GLO shows the CPU load and dropouts.
 
@@ -16,7 +16,7 @@ CHORDS, BASS, KICK, HATS, HISS, and PAD. All synthesised. PAD has no row in HOME
 
 | Control | Function |
 | --- | --- |
-| Power on | Seven-second intro; any key skips it. The loop is already playing when it ends |
+| Power on | Five-second intro; any key skips it. The loop is already playing when it ends |
 | HOME, on HOME | GHOST on and off (off at power-on): the chords of the two bars before come back reversed, an octave down. Play chords and rest two beats: at the next bar it answers with your rhythm and related notes, with chords of the key that is sounding, closing on the root or fifth (after Wirfahrn). Just switched on, it listens for two bars |
 | PLAY | Start and stop; HISS fades out and in with it |
 | Chord keys | A chord you play (HOME, CHORDS page) moves the sequenced chords and bass to it, until another; C brings them back |
@@ -45,7 +45,7 @@ The pages of four knobs (the instruments, ENV, TIDE, ECHO and EDIT) draw one sma
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/img/intro.png" width="100%" alt="Intro"><br><b>Intro</b><br>Seven seconds of night road. Any key skips it.</td>
+<td width="33%" valign="top"><img src="docs/img/intro.png" width="100%" alt="Intro"><br><b>Intro</b><br>Five seconds: the name over a turning wheel. Any key skips it.</td>
 <td width="33%" valign="top"><img src="docs/img/home.png" width="100%" alt="HOME"><br><b>HOME</b><br>The five layers. K1-K4 shape them; SELECT picks DARK, NIGHT, WEAR, BPM, DRIFT or HISS.</td>
 <td width="33%" valign="top"><img src="docs/img/layer.png" width="100%" alt="Layer page"><br><b>Layer page</b><br>SEL from any page. Four small pictures show what each knob does.</td>
 </tr>
