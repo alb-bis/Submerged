@@ -293,7 +293,8 @@ static void intro_step(void)
     if (ms >= INTRO_MS || (ms > 300u && (plat_keys() || plat_buttons()))) { intro_end(); return; }
     float t = (float)ms * 0.001f;
     intro_gain = fm_clampf(t / 0.6f, 0.0f, 1.0f);      /* in, and then it stays: the scene plays on */
-    intro_draw(ms);
+    static uint32_t last = 0; uint32_t now = plat_ms();
+    if (now - last >= 40u || ms < 40u) { last = now; intro_draw(ms); }      /* 25 fps: the 3D logo is the heaviest thing the firmware does */
 }
 
 /* --------------------------------------------------------------------- UI --- */
@@ -335,6 +336,15 @@ static void fx_keys(uint32_t keys)           /* MemCard's: a tap latches, a hold
     fx_send();
 }
 
+/* how long a screen takes to draw, in tenths of a millisecond (the average of 16, and the longest), for the SYSTEM page */
+static uint32_t glo_dmax, glo_davg, glo_dsum, glo_dn;
+static void tenths(char *t, uint32_t v)
+{
+    uint32_t w = v / 10u; int k = 0;
+    if (w >= 100u) t[k++] = (char)('0' + w / 100u % 10u);
+    if (w >= 10u) t[k++] = (char)('0' + w / 10u % 10u);
+    t[k++] = (char)('0' + w % 10u); t[k++] = '.'; t[k++] = (char)('0' + v % 10u); t[k] = 0;
+}
 static void page(int p)
 {
     if (p != ui.page) page_t0 = plat_ms();
@@ -1030,7 +1040,7 @@ static void draw_glo(void)
          {"FX", "EFFECTS"}, {"ENV", "ATTACK, CUTS"}},
     };
     static const char *const TITLE[NHELP + 1] = {"BASICS", "THE KEYS", "PATTERNS", "MORE", "SYSTEM"};
-    static const char *const L[4] = {"CPU NOW %", "CPU PEAK %", "DROPOUTS", "VERSION"};
+    static const char *const L[6] = {"CPU NOW %", "CPU PEAK %", "DROPOUTS", "VERSION", "DRAW MS", "DRAW MAX MS"};
     uint32_t pg = ui.help;
     char n[4] = {(char)('1' + pg), '/', (char)('1' + NHELP), 0};
     header(TITLE[pg]);
@@ -1042,10 +1052,11 @@ static void draw_glo(void)
             box(8, y - 2, 78, 18, DIM);
             txt(47 - text_w(&FONT_XS, HELP[pg][i][0]) / 2, y, &FONT_XS, HELP[pg][i][0], INK);
             txt(94, y, &FONT_XS, HELP[pg][i][1], INK);
-        } else if (i < 4) {
+        } else {
             txt(8, y, &FONT_B, L[i], SOFT);
             if (i < 3) number(190, y, &FONT_B, (int)(i == 0 ? plat_cpu_pct() : i == 1 ? ui.cpu_peak : plat_xruns()), INK);
-            else txt(190, y, &FONT_B, APP_VERSION, INK);
+            else if (i == 3) txt(190, y, &FONT_B, APP_VERSION, INK);
+            else { char t[8]; tenths(t, i == 4 ? glo_davg : glo_dmax); txt(190, y, &FONT_B, t, INK); }
         }
     }
     box(8, 214, 224, 1, DIM);
@@ -1325,6 +1336,9 @@ void app_frame(void)
     if (ui.redraw || plat_ms() - last >= 50u) {
         ui.redraw = 0;
         last = plat_ms();
-        draw();
+        uint32_t t0 = plat_ticks24(); draw();
+        uint32_t us10 = (plat_ticks24() - t0) / (PLAT_TICKS_PER_US * 100u);
+        if (us10 > glo_dmax) glo_dmax = us10;
+        glo_dsum += us10; if (++glo_dn >= 16u) { glo_davg = glo_dsum / glo_dn; glo_dsum = glo_dn = 0; }
     }
 }
