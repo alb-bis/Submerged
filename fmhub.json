@@ -6,9 +6,9 @@
   "kinds": [
     "groove"
   ],
-  "image": "docs/img/cover.png",
+  "image": "docs/img/hub-cover.png",
   "sounds": "CC0: freesound 509972 and 875600, all other sounds are synthesised",
-  "color": "#5EEAD4",
+  "color": "#2FA89A",
   "devices": [
     "m-vave-fm-1"
   ],
