@@ -8,7 +8,7 @@
   ],
   "image": "docs/img/cover.png",
   "sounds": "CC0: freesound 509972 and 875600, all other sounds are synthesised",
-  "color": "#3FC1B0",
+  "color": "#5EEAD4",
   "devices": [
     "m-vave-fm-1"
   ],
