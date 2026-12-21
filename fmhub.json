@@ -7,8 +7,8 @@
     "groove"
   ],
   "image": "docs/img/cover.png",
-  "sounds": "own; two CC0 samples (freesound 509972, 875600)",
-  "color": "#4F8F8F",
+  "sounds": "CC0: freesound 509972 and 875600, all other sounds are synthesised",
+  "color": "#3FC1B0",
   "devices": [
     "m-vave-fm-1"
   ],
