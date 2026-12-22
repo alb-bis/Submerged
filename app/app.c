@@ -15,8 +15,6 @@
 #define FX_CLEAR NFX
 #define FX_ALL NT
 enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_TIDE, PG_GLO, PG_ENV, PG_ECHO, PG_REC, PG_EDIT };
-static const uint8_t DBG_BIT[8] = {0, 1, 3, 12, 13, 4, 10, 11};                 /* the diagnostic page: each row's bit in dbg_off */
-#define DBG_ALL 0x3C1Bu
 #define NHELP 4u                             /* pages of the guide, before the CPU's */
 enum { REC_OFF, REC_ARM, REC_ON };
 
@@ -29,7 +27,7 @@ static struct {
     uint8_t help;                       /* GLO: the page of the guide */
     uint8_t cut_to;                     /* ENV: CHORDS, BASS, KICK, HATS or all */
     uint32_t look_until;                /* SEQ: a bar picked with SELECT stays until then */
-    uint32_t cpu_peak, cpu_next, peak_at, dbg_cur;
+    uint32_t cpu_peak, cpu_next, peak_at;
     uint8_t sel_tap;
     uint8_t epage, edit_to;                      /* ECHO: the page of four, 0 or 1 */
     uint8_t rview;                      /* REC: the bar on show */
@@ -500,7 +498,7 @@ static void input(void)
     }
     if (down & 1u << B_GLO) {           /* the guide, page by page; the last one is the CPU; then out */
         if (ui.page != PG_GLO) { ui.help = 0; page(PG_GLO); }
-        else if (ui.help < NHELP + 1u) ui.help++;
+        else if (ui.help < NHELP) ui.help++;
         else page(PG_HOME);
     }
     if (down & 1u << B_LFO) {           /* TIDE: the page; again there: down, or back up */
@@ -550,14 +548,6 @@ static void input(void)
         }
     }
 
-    if (ui.page == PG_GLO && ui.help == NHELP + 1u) {
-        if (d[EN_SELECT]) ui.dbg_cur = (ui.dbg_cur + 9u + (d[EN_SELECT] > 0 ? 1u : 8u)) % 9u;
-        if (d[EN_K1]) {
-            if (ui.dbg_cur == 8u) dbg_off = (dbg_off & DBG_ALL) == DBG_ALL ? (uint16_t)(dbg_off & ~DBG_ALL) : (uint16_t)(dbg_off | DBG_ALL);
-            else dbg_off ^= (uint16_t)(1u << DBG_BIT[ui.dbg_cur]);
-            ui.cpu_peak = ui.cpu_next = 0; glo_dmax = 0;
-        }
-    }
     if (ui.page == PG_FX) {
         fx_keys(keys);
         if (d[EN_SELECT]) {
@@ -1049,29 +1039,13 @@ static void draw_glo(void)
         {{"REC", "PAGE; START; STOP"}, {"SEL+REC", "LOOP BARS"}, {"REC: SEL", "UNDO, CLEAR"}, {"LFO", "TIDE"},
          {"FX", "EFFECTS"}, {"ENV", "ATTACK, CUTS"}},
     };
-    static const char *const TITLE[NHELP + 2] = {"BASICS", "THE KEYS", "PATTERNS", "MORE", "SYSTEM", "DIAGNOSTIC"};
+    static const char *const TITLE[NHELP + 1] = {"BASICS", "THE KEYS", "PATTERNS", "MORE", "SYSTEM"};
     static const char *const L[6] = {"CPU NOW %", "CPU PEAK %", "DROPOUTS", "VERSION", "DRAW MS", "DRAW MAX MS"};
     uint32_t pg = ui.help;
-    char n[4] = {(char)('1' + pg), '/', (char)('2' + NHELP), 0};
+    char n[4] = {(char)('1' + pg), '/', (char)('1' + NHELP), 0};
     header(TITLE[pg]);
     txt(232 - text_w(&FONT_XS, n), 24, &FONT_XS, n, SOFT);
     box(8, 40, 224, 1, DIM);
-    if (pg == NHELP + 1u) {                                  /* diagnostic: switch blocks off to see what each costs */
-        static const char *const BN[9] = {"CHORDS", "BASS", "FX", "CUT", "BLOOM", "PAD", "DUBS", "FINAL", "ALL"};
-        for (int i = 0; i < 9; i++) {
-            int x = i < 5 ? 14 : 134, y = 48 + 24 * (i % 5), off = i == 8 ? (dbg_off & DBG_ALL) == DBG_ALL : dbg_off >> DBG_BIT[i] & 1;
-            txt(x, y, &FONT_B, BN[i], i == ui.dbg_cur ? INK : SOFT);
-            txt(x + 62, y, &FONT_B, off ? "OFF" : "ON", off ? INK : SOFT);
-            if (i == ui.dbg_cur) box(x - 8, y + 8, 5, 5, INK);
-        }
-        box(8, 176, 224, 1, DIM);                                 /* the load, to read while switching */
-        txt(8, 184, &FONT_B, "CPU %", SOFT); number(86, 184, &FONT_B, (int)plat_cpu_pct(), INK);
-        txt(124, 184, &FONT_B, "PEAK %", SOFT); number(206, 184, &FONT_B, (int)ui.cpu_peak, INK);
-        box(8, 214, 224, 1, DIM);
-        txt(8, 220, &FONT_XS, "SEL: BLOCK, K1: ON/OFF", SOFT);
-        txt(232 - text_w(&FONT_XS, "GLO: CLOSE"), 220, &FONT_XS, "GLO: CLOSE", INK);
-        return;
-    }
     for (int i = 0; i < 6; i++) {
         int y = 50 + 27 * i;
         if (pg < NHELP) {
@@ -1087,7 +1061,7 @@ static void draw_glo(void)
     }
     box(8, 214, 224, 1, DIM);
     txt(8, 220, &FONT_XS, "HOME: EXIT", SOFT);
-    const char *nx = pg < NHELP + 1u ? "GLO: NEXT" : "GLO: CLOSE";
+    const char *nx = pg < NHELP ? "GLO: NEXT" : "GLO: CLOSE";
     txt(232 - text_w(&FONT_XS, nx), 220, &FONT_XS, nx, INK);
 }
 

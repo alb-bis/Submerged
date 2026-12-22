@@ -477,7 +477,6 @@ static void pad_process(float *outl, float *outr)
     else { *outl = cl; *outr = cr; }
 }
 
-static uint16_t dbg_off;                                 /* diagnostic: blocks switched off from the SYSTEM pages (bit set = off) */
 static void engine_frame(float *outl, float *outr)
 {
     float spb = SR * 15.0f / (float)song.bpm;            /* samples a sixteenth */
@@ -507,7 +506,7 @@ static void engine_frame(float *outl, float *outr)
     float wob = 1.0f;
 
     s = 0.0f;
-    if (vc.env > 0.0005f && !(dbg_off & 1u)) {
+    if (vc.env > 0.0005f) {
         int voices = 1 + (int)(knob(L_CHORDS, 2) * 2.99f);
         float mm = fm_clampf(shape(L_CHORDS) + 0.45f * drift2, 0.0f, 1.0f), mx = mm * 3.0f;     /* the shape is the same for every voice: worked out once */
         float k1 = mx <= 1.0f ? mx : 0.0f, k2 = mx <= 1.0f ? 0.0f : mx <= 2.0f ? mx - 1.0f : 1.0f, k3 = mx <= 2.0f ? 0.0f : mx - 2.0f;
@@ -536,7 +535,7 @@ static void engine_frame(float *outl, float *outr)
     x[T_CHORDS] = s;
 
     s = 0.0f;
-    if (vb.env > 0.0005f && !(dbg_off & 2u)) {
+    if (vb.env > 0.0005f) {
         vb.ph[0] += vb.inc[0]; if (vb.ph[0] >= 1.0f) vb.ph[0] -= 1.0f;
         float a = morph(vb.ph[0], shape(L_BASS)) * (1.0f - 0.3f * shape(L_BASS));
         float h = fm_sin_turns(FRAC(vb.ph[0] * 2.0f)) * knob(L_BASS, 2) * 0.5f;
@@ -548,7 +547,7 @@ static void engine_frame(float *outl, float *outr)
     x[T_BASS] = s;
 
     s = 0.0f;
-    if (vk.env > 0.0005f && !(dbg_off & 4u)) {
+    if (vk.env > 0.0005f) {
         float f = vk.f * (1.0f + 3.0f * fm_expf(-vk.t / (0.025f * SR)));
         vk.ph[0] += f / SR; if (vk.ph[0] >= 1.0f) vk.ph[0] -= 1.0f;
         s = fm_tanhf(morph(vk.ph[0], shape(L_KICK)) * vk.env * (1.0f + knob(L_KICK, 2) * 5.0f));
@@ -561,7 +560,7 @@ static void engine_frame(float *outl, float *outr)
     s = 0.0f;
     /* the hats: TONE their pitch, LENGTH shortens, SHAKE softens the attack */
     hs_out[0] = hs_out[1] = 0.0f;
-    if (hs_pos < (float)(HAT_N - 1) && !(dbg_off & 4u)) {
+    if (hs_pos < (float)(HAT_N - 1)) {
         float step = fm_exp2f(knob(L_HATS, 0) - 0.55f);
         float dec = 1.0f - fm_maxf(0.35f - knob(L_HATS, 1), 0.0f) * 0.006f;
         for (int k = 0; k < 2 && hs_pos < (float)(HAT_N - 1); k++) {
@@ -607,16 +606,15 @@ static void engine_frame(float *outl, float *outr)
         if (i == T_KICK) level *= 1.0f - 0.7f * tide;     /* the drums go far */
         if (i == T_KICK) level *= room;
         if (i == T_HATS) level *= 1.0f - 0.65f * tide;
-        if (!(dbg_off & 8u)) fx_process(i, &a, &b, t16, spb);
-        if (!(dbg_off & 4096u)) { att_process(i, &a, &b); cut_process(i, &a, &b); }
+        fx_process(i, &a, &b, t16, spb);
+        att_process(i, &a, &b);
+        cut_process(i, &a, &b);
         if (i == T_KICK && cut_hi[i]) { a *= 1.35f; b *= 1.35f; }     /* what the cut takes, given back */
         float g = level * (i == T_KICK ? 1.0f : pump);
         a *= g; b *= g;
-        if (!(dbg_off & 8u)) rise_process(i, &a, &b, pos);
-        if (!(dbg_off & 8192u)) {
-            if (i == T_CHORDS) bloom_process(0, vc.t, &a, &b);
-            if (i == T_BASS) bloom_process(1, vb.t, &a, &b);
-        }
+        rise_process(i, &a, &b, pos);
+        if (i == T_CHORDS) bloom_process(0, vc.t, &a, &b);
+        if (i == T_BASS) bloom_process(1, vb.t, &a, &b);
         float m = 0.5f * (a + b);
         if (bec_src == NT || bec_src == i) snd_bass += i == T_KICK ? m * kgate : m;
         snd_run += m * (float)fx_am[i][AM_RUNAWAY] * 0.03f;
@@ -634,7 +632,7 @@ static void engine_frame(float *outl, float *outr)
     snd_bass *= BEC_G[bec_src];
 
     float spirit = 0.0f;
-    if (gv.on && !(dbg_off & 256u)) {                                     /* GHOST */
+    if (gv.on) {                                     /* GHOST */
         float u = gv.t / gv.len, g = 0.0f;
         for (int k = 0; k < 8; k++) {
             gv.ph[k] += gv.inc[k]; if (gv.ph[k] >= 1.0f) gv.ph[k] -= 1.0f;
@@ -655,7 +653,7 @@ static void engine_frame(float *outl, float *outr)
     int drone = 0;
     for (int i = 0; i < NT; i++) drone |= fx_mask[i] >> FX_DRONE & 1u;
     drn_g = flush(drn_g + ((drone && intro_gain >= 1.0f ? 1.0f : 0.0f) - drn_g) * 0.00006f);
-    if (drn_g > 0.0005f && !(dbg_off & 256u)) {
+    if (drn_g > 0.0005f) {
         static const float MUL[6] = {1.0f, 1.004f, 1.4983f * 0.997f, 0.996f, 1.002f, 1.4983f * 1.003f};
         drn_f += (midi_hz(36 + last_n % 12) - drn_f) * 0.0002f;          /* glides to the new chord */
         drn_lfo += 0.117f / SR; if (drn_lfo >= 1.0f) drn_lfo -= 1.0f;
@@ -675,7 +673,7 @@ static void engine_frame(float *outl, float *outr)
         drl = drr = 0.0f;
 
     /* the black keys' sounds, into the echo and the plate */
-    float fx = dbg_off & 512u ? 0.0f : sfx_render();
+    float fx = sfx_render();
     send_d += fx * 0.8f;
     send_r += fx * 1.6f;
     send_r += echo_rv;                                          /* the echo's own reverb: last frame's */
@@ -689,7 +687,7 @@ static void engine_frame(float *outl, float *outr)
     float ed = echo_d + dub * 7.0f * fm_sin_turns(echo_wob);          /* the tape wanders a little */
     if (ed > (float)(ECHO_N - 3)) ed = (float)(ECHO_N - 3);
     int d = (int)ed; float fr = ed - (float)d;
-    float back = dbg_off & 64u ? 0.0f : ((float)echo_b[(echo_w - d) & (ECHO_N - 1)] * (1.0f - fr)
+    float back = ((float)echo_b[(echo_w - d) & (ECHO_N - 1)] * (1.0f - fr)
                 + (float)echo_b[(echo_w - d - 1) & (ECHO_N - 1)] * fr) * (1.0f / 16000.0f);
     int abyss = 0;
     for (int i = 0; i < NT; i++) {
@@ -708,7 +706,7 @@ static void engine_frame(float *outl, float *outr)
     float g = abyss ? 0.95f : deep(depth, 0.66f, 0.837f, 0.95f), rv = 0.0f;
     float over = fm_maxf(depth - 0.55f, 0.0f);
     in += (l + r) * 1.3f * over * over;
-    if (!(dbg_off & 128u)) for (int k = 0; k < 4; k++) {
+    for (int k = 0; k < 4; k++) {
         float y = cmb[k][ci[k]];
         cmb_lp[k] = flush(cmb_lp[k] + 0.35f * (y - cmb_lp[k]));
         cmb[k][ci[k]] = in + cmb_lp[k] * g;
@@ -716,7 +714,7 @@ static void engine_frame(float *outl, float *outr)
         rv += y;
     }
     rv *= 0.25f;
-    if (!(dbg_off & 128u)) for (int k = 0; k < 2; k++) {
+    for (int k = 0; k < 2; k++) {
         float y = apb[k][ci[4 + k]], v = rv + y * 0.6f;
         apb[k][ci[4 + k]] = flush(v);
         rv = y - v * 0.6f;
@@ -727,7 +725,7 @@ static void engine_frame(float *outl, float *outr)
     /* HISS with crackle: comes and goes with PLAY */
     hiss_g += ((playing ? 1.0f : 0.0f) - hiss_g) * 0.00015f;
     float hs = 0.0f;
-    if (!(song.mute >> L_HISS & 1u) && !(dbg_off & 512u)) {
+    if (!(song.mute >> L_HISS & 1u)) {
         float n = noise(), c = 0.05f + knob(L_HISS, 0) * 0.4f;
         hiss_lp += c * (n - hiss_lp);
         hiss_lp2 += 0.04f * (hiss_lp - hiss_lp2);
@@ -738,18 +736,18 @@ static void engine_frame(float *outl, float *outr)
     }
     vu[L_HISS] = fm_maxf(fm_fabsf(hs) * 8.0f, vu[L_HISS] * 0.99975f);
     float padl, padr;
-    padl = padr = 0.0f; if (!(dbg_off & 16u)) pad_process(&padl, &padr);
+    pad_process(&padl, &padr);
     vu[L_PAD] = pad_g * (1.0f / PAD_G);
     float chl, chr, c1l, c1r;
-    chl = chr = c1l = c1r = 0.0f; if (!(dbg_off & 32u)) { chiff_process(0, &chl, &chr); chiff_process(1, &c1l, &c1r); }
+    chiff_process(0, &chl, &chr); chiff_process(1, &c1l, &c1r);
     chl += c1l; chr += c1r;
     snd_bass += 0.5f * (chf[0].lp[0] + chf[0].lp[1]) * (float)edt[0][1] * 0.01f * CHIFF_E + 0.5f * (c1l + c1r) * (float)edt[1][1] * 0.01f * CHIFF_E;       /* the rimshot into the echo: the more washed, the more */
     snd_bass += 0.5f * (padl + padr) * knob(L_PAD, 2) * 2.0f;           /* the bed into the echo: its own amount */
 
     float side = wet * 0.55f, dubl, dubr;
-    float bdel = 0.0f, bder = 0.0f; dubl = dubr = 0.0f;
-    if (!(dbg_off & 1024u)) { dub_process(snd_run, snd_orb, snd_sw, spb, pos, (int)(now_step / 8u), &dubl, &dubr);
-    bdub_process(snd_bass, spb, &bdel, &bder); }
+    dub_process(snd_run, snd_orb, snd_sw, spb, pos, (int)(now_step / 8u), &dubl, &dubr);
+    float bdel, bder;
+    bdub_process(snd_bass, spb, &bdel, &bder);
     /* the echo adds to a mix that is already near the ceiling: the rest gives way a little as it is turned up */
     float cmp = 1.0f - 0.0030f * (float)bec[3];
     float ml = (l + side + rv + hs + fx + spirit + dubl + drl) * cmp + bdel + padl + chl, mr = (r + side * 0.7f + rv + hs + fx + spirit + dubr + drr) * cmp + bder + padr + chr;
@@ -761,13 +759,9 @@ static void engine_frame(float *outl, float *outr)
     dry_lp[0] += c2 * (dl - dry_lp[0]);
     dry_lp[1] += c2 * (dr - dry_lp[1]);
     float mx[2] = {master_lp[0] + dry_lp[0], master_lp[1] + dry_lp[1]};
-    float o[2];
-    if (dbg_off & 2048u) { o[0] = mx[0] * 0.6f; o[1] = mx[1] * 0.6f; }
-    else {
-        if (song.night) next_room((float)song.night * 0.01f, mx);
-        o[0] = fm_tanhf(mx[0] * 1.6f); o[1] = fm_tanhf(mx[1] * 1.6f);
-        if (wear > 0.0f) worn(wear, o);
-    }
+    if (song.night) next_room((float)song.night * 0.01f, mx);
+    float o[2] = {fm_tanhf(mx[0] * 1.6f), fm_tanhf(mx[1] * 1.6f)};
+    if (wear > 0.0f) worn(wear, o);
     *outl = o[0] * intro_gain;
     *outr = o[1] * intro_gain;
 }
