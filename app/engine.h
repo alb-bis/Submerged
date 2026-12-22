@@ -509,11 +509,20 @@ static void engine_frame(float *outl, float *outr)
     s = 0.0f;
     if (vc.env > 0.0005f && !(dbg_off & 1u)) {
         int voices = 1 + (int)(knob(L_CHORDS, 2) * 2.99f);
+        float mm = fm_clampf(shape(L_CHORDS) + 0.45f * drift2, 0.0f, 1.0f), mx = mm * 3.0f;     /* the shape is the same for every voice: worked out once */
+        float k1 = mx <= 1.0f ? mx : 0.0f, k2 = mx <= 1.0f ? 0.0f : mx <= 2.0f ? mx - 1.0f : 1.0f, k3 = mx <= 2.0f ? 0.0f : mx - 2.0f;
         for (int n = 0; n < 4; n++)
             for (int k = 0; k < voices; k++) {
                 float *p = &vc.ph[n * 3 + k];
                 *p += vc.inc[n * 3 + k] * wob; if (*p >= 1.0f) *p -= 1.0f;
-                s += morph(*p, fm_clampf(shape(L_CHORDS) + 0.45f * drift2, 0.0f, 1.0f));
+                float ph = *p;
+                float tri = ph < 0.25f ? 4.0f * ph : ph < 0.75f ? 2.0f - 4.0f * ph : 4.0f * ph - 4.0f;
+                if (mx <= 1.0f) { float sn = fm_sin_turns(ph); s += sn + (tri - sn) * k1; }
+                else {
+                    float saw = ph < 0.5f ? 2.0f * ph : 2.0f * ph - 2.0f;
+                    float w2 = tri + (saw - tri) * k2;
+                    s += mx <= 2.0f ? w2 : saw + ((ph < 0.5f ? 0.7f : -0.7f) - saw) * k3;
+                }
             }
         s *= 0.11f / (float)(voices + 1);
         float att = fm_clampf(vc.t / (0.012f * SR), 0.0f, 1.0f);
@@ -598,13 +607,16 @@ static void engine_frame(float *outl, float *outr)
         if (i == T_KICK) level *= 1.0f - 0.7f * tide;     /* the drums go far */
         if (i == T_KICK) level *= room;
         if (i == T_HATS) level *= 1.0f - 0.65f * tide;
-        if (!(dbg_off & 8u)) { fx_process(i, &a, &b, t16, spb); att_process(i, &a, &b); cut_process(i, &a, &b); }
+        if (!(dbg_off & 8u)) fx_process(i, &a, &b, t16, spb);
+        if (!(dbg_off & 4096u)) { att_process(i, &a, &b); cut_process(i, &a, &b); }
         if (i == T_KICK && cut_hi[i]) { a *= 1.35f; b *= 1.35f; }     /* what the cut takes, given back */
         float g = level * (i == T_KICK ? 1.0f : pump);
         a *= g; b *= g;
-        if (!(dbg_off & 8u)) { rise_process(i, &a, &b, pos);
-        if (i == T_CHORDS) bloom_process(0, vc.t, &a, &b);
-        if (i == T_BASS) bloom_process(1, vb.t, &a, &b); }
+        if (!(dbg_off & 8u)) rise_process(i, &a, &b, pos);
+        if (!(dbg_off & 8192u)) {
+            if (i == T_CHORDS) bloom_process(0, vc.t, &a, &b);
+            if (i == T_BASS) bloom_process(1, vb.t, &a, &b);
+        }
         float m = 0.5f * (a + b);
         if (bec_src == NT || bec_src == i) snd_bass += i == T_KICK ? m * kgate : m;
         snd_run += m * (float)fx_am[i][AM_RUNAWAY] * 0.03f;

@@ -292,6 +292,9 @@ static int16_t pack(float x) { return (int16_t)clamp((int32_t)(x * 16000.0f), -3
 static void dub_process(float run, float orb, float sw, float spb, float pos, int half, float *outl, float *outr)
 {
     if (pool_hold) { *outl = *outr = 0.0f; return; }
+    { static uint32_t idle;                                              /* no sends and no tail left: nothing to compute */
+      if (run * run + orb * orb + sw * sw < 1e-12f && fm_fabsf(nf.out[0]) + fm_fabsf(nf.out[1]) < 1e-5f) { if (idle < 1000000u) idle++; } else idle = 0;
+      if (idle > 3u * DL_N) { *outl = *outr = 0.0f; return; } }
     nf.in[0] += run * 0.5f; nf.in[1] += orb * 0.5f; nf.in[2] += sw * 0.5f;
     if (nf.odd ^= 1) { *outl = nf.out[0]; *outr = nf.out[1]; return; }
     float ra = 0.0f, amo = 0.0f;

@@ -15,6 +15,8 @@
 #define FX_CLEAR NFX
 #define FX_ALL NT
 enum { PG_HOME, PG_LAYER, PG_SEQ, PG_FX, PG_TIDE, PG_GLO, PG_ENV, PG_ECHO, PG_REC, PG_EDIT };
+static const uint8_t DBG_BIT[8] = {0, 1, 3, 12, 13, 4, 10, 11};                 /* the diagnostic page: each row's bit in dbg_off */
+#define DBG_ALL 0x3C1Bu
 #define NHELP 4u                             /* pages of the guide, before the CPU's */
 enum { REC_OFF, REC_ARM, REC_ON };
 
@@ -549,8 +551,12 @@ static void input(void)
     }
 
     if (ui.page == PG_GLO && ui.help == NHELP + 1u) {
-        if (d[EN_SELECT]) ui.dbg_cur = (ui.dbg_cur + 6u + (d[EN_SELECT] > 0 ? 1u : 5u)) % 6u;
-        if (d[EN_K1]) { static const uint8_t BB[6] = {0, 1, 3, 4, 10, 11}; dbg_off ^= (uint16_t)(1u << BB[ui.dbg_cur]); ui.cpu_peak = ui.cpu_next = 0; glo_dmax = 0; }
+        if (d[EN_SELECT]) ui.dbg_cur = (ui.dbg_cur + 9u + (d[EN_SELECT] > 0 ? 1u : 8u)) % 9u;
+        if (d[EN_K1]) {
+            if (ui.dbg_cur == 8u) dbg_off = (dbg_off & DBG_ALL) == DBG_ALL ? (uint16_t)(dbg_off & ~DBG_ALL) : (uint16_t)(dbg_off | DBG_ALL);
+            else dbg_off ^= (uint16_t)(1u << DBG_BIT[ui.dbg_cur]);
+            ui.cpu_peak = ui.cpu_next = 0; glo_dmax = 0;
+        }
     }
     if (ui.page == PG_FX) {
         fx_keys(keys);
@@ -1051,17 +1057,16 @@ static void draw_glo(void)
     txt(232 - text_w(&FONT_XS, n), 24, &FONT_XS, n, SOFT);
     box(8, 40, 224, 1, DIM);
     if (pg == NHELP + 1u) {                                  /* diagnostic: switch blocks off to see what each costs */
-        static const char *const BN[6] = {"CHORDS", "BASS", "FX", "PAD", "DUBS", "FINAL"};
-        static const uint8_t BB[6] = {0, 1, 3, 4, 10, 11};                 /* their bits in dbg_off */
-        for (int i = 0; i < 6; i++) {
-            int y = 48 + 20 * i, off = dbg_off >> BB[i] & 1;
-            txt(20, y, &FONT_B, BN[i], i == ui.dbg_cur ? INK : SOFT);
-            txt(170, y, &FONT_B, off ? "OFF" : "ON", off ? INK : SOFT);
-            if (i == ui.dbg_cur) box(10, y + 8, 5, 5, INK);
+        static const char *const BN[9] = {"CHORDS", "BASS", "FX", "CUT", "BLOOM", "PAD", "DUBS", "FINAL", "ALL"};
+        for (int i = 0; i < 9; i++) {
+            int x = i < 5 ? 14 : 134, y = 48 + 24 * (i % 5), off = i == 8 ? (dbg_off & DBG_ALL) == DBG_ALL : dbg_off >> DBG_BIT[i] & 1;
+            txt(x, y, &FONT_B, BN[i], i == ui.dbg_cur ? INK : SOFT);
+            txt(x + 62, y, &FONT_B, off ? "OFF" : "ON", off ? INK : SOFT);
+            if (i == ui.dbg_cur) box(x - 8, y + 8, 5, 5, INK);
         }
-        box(8, 172, 224, 1, DIM);                                 /* the load, to read while switching */
-        txt(8, 182, &FONT_B, "CPU %", SOFT); number(86, 182, &FONT_B, (int)plat_cpu_pct(), INK);
-        txt(124, 182, &FONT_B, "PEAK %", SOFT); number(206, 182, &FONT_B, (int)ui.cpu_peak, INK);
+        box(8, 176, 224, 1, DIM);                                 /* the load, to read while switching */
+        txt(8, 184, &FONT_B, "CPU %", SOFT); number(86, 184, &FONT_B, (int)plat_cpu_pct(), INK);
+        txt(124, 184, &FONT_B, "PEAK %", SOFT); number(206, 184, &FONT_B, (int)ui.cpu_peak, INK);
         box(8, 214, 224, 1, DIM);
         txt(8, 220, &FONT_XS, "SEL: BLOCK, K1: ON/OFF", SOFT);
         txt(232 - text_w(&FONT_XS, "GLO: CLOSE"), 220, &FONT_XS, "GLO: CLOSE", INK);
