@@ -27,7 +27,7 @@ static struct {
     uint8_t help;                       /* GLO: the page of the guide */
     uint8_t cut_to;                     /* ENV: CHORDS, BASS, KICK, HATS or all */
     uint32_t look_until;                /* SEQ: a bar picked with SELECT stays until then */
-    uint32_t cpu_peak, cpu_next, peak_at;
+    uint32_t cpu_peak, cpu_next, peak_at, dbg_cur;
     uint8_t sel_tap;
     uint8_t epage, edit_to;                      /* ECHO: the page of four, 0 or 1 */
     uint8_t rview;                      /* REC: the bar on show */
@@ -498,7 +498,7 @@ static void input(void)
     }
     if (down & 1u << B_GLO) {           /* the guide, page by page; the last one is the CPU; then out */
         if (ui.page != PG_GLO) { ui.help = 0; page(PG_GLO); }
-        else if (ui.help < NHELP) ui.help++;
+        else if (ui.help < NHELP + 1u) ui.help++;
         else page(PG_HOME);
     }
     if (down & 1u << B_LFO) {           /* TIDE: the page; again there: down, or back up */
@@ -548,6 +548,10 @@ static void input(void)
         }
     }
 
+    if (ui.page == PG_GLO && ui.help == NHELP + 1u) {
+        if (d[EN_SELECT]) ui.dbg_cur = (ui.dbg_cur + 12u + (d[EN_SELECT] > 0 ? 1u : 11u)) % 12u;
+        if (d[EN_K1]) { dbg_off ^= (uint16_t)(1u << ui.dbg_cur); ui.cpu_peak = ui.cpu_next = 0; glo_dmax = 0; }
+    }
     if (ui.page == PG_FX) {
         fx_keys(keys);
         if (d[EN_SELECT]) {
@@ -1039,13 +1043,26 @@ static void draw_glo(void)
         {{"REC", "PAGE; START; STOP"}, {"SEL+REC", "LOOP BARS"}, {"REC: SEL", "UNDO, CLEAR"}, {"LFO", "TIDE"},
          {"FX", "EFFECTS"}, {"ENV", "ATTACK, CUTS"}},
     };
-    static const char *const TITLE[NHELP + 1] = {"BASICS", "THE KEYS", "PATTERNS", "MORE", "SYSTEM"};
+    static const char *const TITLE[NHELP + 2] = {"BASICS", "THE KEYS", "PATTERNS", "MORE", "SYSTEM", "DIAGNOSTIC"};
     static const char *const L[6] = {"CPU NOW %", "CPU PEAK %", "DROPOUTS", "VERSION", "DRAW MS", "DRAW MAX MS"};
     uint32_t pg = ui.help;
-    char n[4] = {(char)('1' + pg), '/', (char)('1' + NHELP), 0};
+    char n[4] = {(char)('1' + pg), '/', (char)('2' + NHELP), 0};
     header(TITLE[pg]);
     txt(232 - text_w(&FONT_XS, n), 24, &FONT_XS, n, SOFT);
     box(8, 40, 224, 1, DIM);
+    if (pg == NHELP + 1u) {                                  /* diagnostic: switch blocks off to see what each costs */
+        static const char *const BN[12] = {"CHORDS", "BASS", "DRUMS", "FX", "PAD", "CHIFF", "ECHO", "PLATE", "DRONE", "HISS+SFX", "DUBS", "FINAL"};
+        for (int i = 0; i < 12; i++) {
+            int x = 8 + (i / 6) * 118, y = 48 + 27 * (i % 6) - 6 * (i % 6), off = dbg_off >> i & 1;
+            txt(x + 6, y, &FONT_XS, BN[i], i == ui.dbg_cur ? INK : SOFT);
+            txt(x + 78, y, &FONT_XS, off ? "OFF" : "ON", off ? INK : SOFT);
+            if (i == ui.dbg_cur) box(x, y + 4, 3, 3, INK);
+        }
+        box(8, 214, 224, 1, DIM);
+        txt(8, 220, &FONT_XS, "SEL: BLOCK, K1: ON/OFF", SOFT);
+        txt(232 - text_w(&FONT_XS, "GLO: CLOSE"), 220, &FONT_XS, "GLO: CLOSE", INK);
+        return;
+    }
     for (int i = 0; i < 6; i++) {
         int y = 50 + 27 * i;
         if (pg < NHELP) {
@@ -1061,7 +1078,7 @@ static void draw_glo(void)
     }
     box(8, 214, 224, 1, DIM);
     txt(8, 220, &FONT_XS, "HOME: EXIT", SOFT);
-    const char *nx = pg < NHELP ? "GLO: NEXT" : "GLO: CLOSE";
+    const char *nx = pg < NHELP + 1u ? "GLO: NEXT" : "GLO: CLOSE";
     txt(232 - text_w(&FONT_XS, nx), 220, &FONT_XS, nx, INK);
 }
 

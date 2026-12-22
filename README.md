@@ -2,7 +2,7 @@
 
 <p align="center"><img src="docs/img/cover.png" width="320" alt="Submerged, a dark dub machine"></p>
 
-Version **1.0.4** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
+Version **1.0.5-x** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
 
 Status: 1.0. It runs in the fm1-base simulator and has been tried on a real FM-1, where GLO shows the CPU load and dropouts.
 
