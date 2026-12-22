@@ -1058,6 +1058,9 @@ static void draw_glo(void)
             txt(x + 78, y, &FONT_XS, off ? "OFF" : "ON", off ? INK : SOFT);
             if (i == ui.dbg_cur) box(x, y + 4, 3, 3, INK);
         }
+        box(8, 168, 224, 1, DIM);                                 /* the load, to read while switching */
+        txt(8, 178, &FONT_B, "CPU %", SOFT); number(86, 178, &FONT_B, (int)plat_cpu_pct(), INK);
+        txt(124, 178, &FONT_B, "PEAK %", SOFT); number(206, 178, &FONT_B, (int)ui.cpu_peak, INK);
         box(8, 214, 224, 1, DIM);
         txt(8, 220, &FONT_XS, "SEL: BLOCK, K1: ON/OFF", SOFT);
         txt(232 - text_w(&FONT_XS, "GLO: CLOSE"), 220, &FONT_XS, "GLO: CLOSE", INK);
