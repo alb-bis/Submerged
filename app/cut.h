@@ -46,6 +46,15 @@ static void cut_process(int i, float *l, float *r)
     cut[i].res = res;
     float trim = hi || lo ? 1.0f / (1.0f + 0.6f * q) : 1.0f;      /* the ring is loud */
     float *x[2] = {l, r};
+    if (!hi && !lo) return;                                         /* nothing to cut: the sound passes as it is */
+    if (*l == *r) {                                                 /* the same on both sides: filter once, the other side's memory follows */
+        float y = *l;
+        if (hi) y = bq_run(&cut[i].lp[1], cut[i].z[0][1], bq_run(&cut[i].lp[0], cut[i].z[0][0], y));
+        if (lo) y = bq_run(&cut[i].hp, cut[i].z[0][2], y);
+        y *= trim; *l = *r = y;
+        for (int j = 0; j < 3; j++) { cut[i].z[1][j][0] = cut[i].z[0][j][0]; cut[i].z[1][j][1] = cut[i].z[0][j][1]; }
+        return;
+    }
     for (int c = 0; c < 2; c++) {
         if (hi) *x[c] = bq_run(&cut[i].lp[1], cut[i].z[c][1], bq_run(&cut[i].lp[0], cut[i].z[c][0], *x[c]));
         if (lo) *x[c] = bq_run(&cut[i].hp, cut[i].z[c][2], *x[c]);

@@ -270,6 +270,7 @@ static struct {
  * pos: 0..1 through the two bars */
 static void rise_process(int i, float *l, float *r, float pos)
 {
+    if (nf.rise_g[i] == 0.0f && fx_am[i][AM_RISE] == 0) return;                 /* nothing to do */
     nf.rise_g[i] = flush(nf.rise_g[i] + ((float)fx_am[i][AM_RISE] * 0.01f - nf.rise_g[i]) * 0.002f);
     if (nf.rise_g[i] < 0.001f) return;
     float f = 110.0f * fm_exp2f(5.6f * pos);
@@ -381,11 +382,15 @@ static void bdub_process(float in, float spb, float *outl, float *outr)
     static uint32_t bidle; static float blast;                       /* no input and the tail gone: nothing to compute */
     if ((in * in < 1e-12f || bec[3] == 0) && blast < 1e-5f) { if (bidle < 1000000u) bidle++; } else bidle = 0;
     if (bidle > 3u * BD_N) { *outl = *outr = 0.0f; echo_rv = 0.0f; blast = 0.0f; return; }
+    /* the loop runs at half the rate (it is dark: every repeat is darker): a step on every second call, the buffer written two samples a step */
+    static uint8_t bodd; static float ain, hold[2], prev[2];
+    if (bodd ^= 1u) { ain = in; *outl = hold[0]; *outr = hold[1]; return; }
+    in = 0.5f * (ain + in);
     float want = fm_clampf(ST[bec[0] * 4 / 101] * spb, 16.0f, (float)(BD_N - 8));
     if (bd_d == 0.0f) bd_d = want;
-    bd_d += fm_clampf(want - bd_d, -0.04f, 0.04f);
-    bd_wob += 0.17f / SR; if (bd_wob >= 1.0f) bd_wob -= 1.0f;
-    bd_wob2 += 0.43f / SR; if (bd_wob2 >= 1.0f) bd_wob2 -= 1.0f;
+    bd_d += fm_clampf(want - bd_d, -0.08f, 0.08f);
+    bd_wob += 0.34f / SR; if (bd_wob >= 1.0f) bd_wob -= 1.0f;
+    bd_wob2 += 0.86f / SR; if (bd_wob2 >= 1.0f) bd_wob2 -= 1.0f;
     float wob = (float)bec[5] * 0.14f * (fm_sin_turns(bd_wob) + 0.4f * fm_sin_turns(bd_wob2));     /* WOBBLE: up to 20 samples */
     float dd = fm_clampf(bd_d + wob, 8.0f, (float)(BD_N - 8));
     int k = (int)dd; float fr = dd - (float)k;
@@ -395,25 +400,29 @@ static void bdub_process(float in, float spb, float *outl, float *outr)
     float back[2] = {bd_dec(bd_l[i0]) * (1.0f - fr) + bd_dec(bd_l[i1]) * fr, bd_dec(bd_r[i0]) * (1.0f - fr) + bd_dec(bd_r[i1]) * fr};
     /* the voice of the loop: TONE is the top (0.8 to 3.5 kHz), a high-pass at 150 Hz, and VOICE a band in the middle given back */
     float v = (float)bec[2] * 0.01f, voice = (float)bec[6] * 0.01f * 0.8f;
-    float top = 0.3f + 0.55f * v * v;
+    float top = 0.3f + 0.55f * v * v; top = 1.0f - (1.0f - top) * (1.0f - top);           /* the same corners at half the rate */
     float fb = 0.1f + 0.78f * (float)bec[1] * 0.01f, cr = (float)bec[4] * 0.01f;
     float x[2], w[2];
     for (int c = 0; c < 2; c++) {
         float *f = bd_f[c], y = back[c];
         f[0] += top * (y - f[0]);                          /* every repeat darker */
         f[1] += top * (f[0] - f[1]);
-        f[2] += 0.04f * (f[1] - f[2]);                     /* the high-pass: 0.04 is about 140 Hz */
-        f[3] += 0.23f * (y - f[3]);                        /* the band: a low-pass at 900 Hz and one at 2.2 kHz, the difference */
-        f[4] += 0.47f * (y - f[4]);
+        f[2] += 0.0784f * (f[1] - f[2]);                   /* the high-pass: about 140 Hz */
+        f[3] += 0.407f * (y - f[3]);                       /* the band: a low-pass at 900 Hz and one at 2.2 kHz, the difference */
+        f[4] += 0.719f * (y - f[4]);
         x[c] = (f[1] - f[2]) + voice * (f[4] - f[3]);
     }
     float inl = in * (float)bec[3] * 0.012f;
     w[0] = inl * 0.7f + fb * (x[0] * (1.0f - cr) + x[1] * cr);
     w[1] = inl * 0.3f + fb * (x[1] * (1.0f - cr) + x[0] * cr);
-    bd_l[bd_w] = bd_enc(fm_tanhf(w[0] * 0.7f) * (1.0f / 0.7f));        /* a soft ceiling, far above the usual level */
-    bd_r[bd_w] = bd_enc(fm_tanhf(w[1] * 0.7f) * (1.0f / 0.7f));
-    if (++bd_w >= BD_N) bd_w = 0;
-    *outl = back[0]; *outr = back[1]; blast = fm_fabsf(back[0]) + fm_fabsf(back[1]);
+    int8_t e0 = bd_enc(fm_tanhf(w[0] * 0.7f) * (1.0f / 0.7f)), e1 = bd_enc(fm_tanhf(w[1] * 0.7f) * (1.0f / 0.7f));   /* a soft ceiling, far above the usual level */
+    bd_l[bd_w] = e0; bd_r[bd_w] = e1;
+    int n2 = bd_w + 1 >= BD_N ? 0 : bd_w + 1;
+    bd_l[n2] = e0; bd_r[n2] = e1;
+    bd_w = n2 + 1 >= BD_N ? 0 : n2 + 1;
+    *outl = 0.5f * (prev[0] + back[0]); *outr = 0.5f * (prev[1] + back[1]);
+    prev[0] = hold[0] = back[0]; prev[1] = hold[1] = back[1];
+    blast = fm_fabsf(back[0]) + fm_fabsf(back[1]);
     echo_rv = 0.5f * (back[0] + back[1]) * (float)bec[7] * 0.01f * 1.2f;
 }
 

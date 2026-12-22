@@ -140,14 +140,23 @@ static void bloom_process(int g, float since, float *a, float *b)
 {
     float k = (float)edt[g][2] * 0.01f;
     if (k < 0.005f) return;
+    /* the wet half runs at half the rate (every line half as long): a step on every second call, the output ramped between the steps */
+    static uint8_t odd[2]; static float cl[2], cr[2], pl[2], pr[2], gw[2], acc[2];
     int *q = bl_i[g];
     float m = 0.5f * (*a + *b);
-    float l = apf(bl_l3[g], 48, &q[2], 0.5f, apf(bl_l2[g], 69, &q[1], 0.55f, apf(bl_l1[g], 165, &q[0], 0.6f, m)));
-    float r = apf(bl_r3[g], 56, &q[5], -0.5f, apf(bl_r2[g], 90, &q[4], -0.55f, apf(bl_r1[g], 209, &q[3], -0.6f, m)));
-    float xl = bl_dly(bl_xl[g], 949, &q[6], l), xr = bl_dly(bl_xr[g], 1257, &q[7], r);
-    float w = k * (1.0f - fm_expf(-fm_maxf(since - 0.02f * SR, 0.0f) / (0.35f * SR)));
-    *a = m * (1.0f - w) + (l + 0.35f * xr) * w;
-    *b = m * (1.0f - w) + (r + 0.35f * xl) * w;
+    if (odd[g] ^= 1u) { acc[g] = m; }
+    else {
+        float mi = 0.5f * (acc[g] + m);
+        pl[g] = cl[g]; pr[g] = cr[g];
+        float l = apf(bl_l3[g], 24, &q[2], 0.5f, apf(bl_l2[g], 34, &q[1], 0.55f, apf(bl_l1[g], 82, &q[0], 0.6f, mi)));
+        float r = apf(bl_r3[g], 28, &q[5], -0.5f, apf(bl_r2[g], 45, &q[4], -0.55f, apf(bl_r1[g], 104, &q[3], -0.6f, mi)));
+        float xl = bl_dly(bl_xl[g], 474, &q[6], l), xr = bl_dly(bl_xr[g], 628, &q[7], r);
+        cl[g] = l + 0.35f * xr; cr[g] = r + 0.35f * xl;
+        gw[g] = k * (1.0f - fm_expf(-fm_maxf(since - 0.02f * SR, 0.0f) / (0.35f * SR)));
+    }
+    float wl = odd[g] ? cl[g] : 0.5f * (pl[g] + cl[g]), wr = odd[g] ? cr[g] : 0.5f * (pr[g] + cr[g]), w = gw[g];
+    *a = m * (1.0f - w) + wl * w;
+    *b = m * (1.0f - w) + wr * w;
 }
 
 static void trigger(int l, int note, int type)
@@ -421,31 +430,31 @@ static float deep(float d, float lo, float mid, float hi)
 static float pad_ph[8], pad_inc[4], pad_g, pad_a, pad_lfo[4], pad_lg[4] = {1.0f, 1.0f, 1.0f, 1.0f}, pad_hp[2], pad_lp[2][4], pad_c = 0.3f;
 static uint8_t pad_pc[4] = {255, 255, 255, 255};
 static uint32_t pad_n;
-static void pad_process(float *outl, float *outr)
+static void pad_core(float *outl, float *outr)         /* at half the rate: sines under a low corner, nothing up there to lose */
 {
     float pv = knob(L_PAD, 3);
-    pad_g += (pv * pv * PAD_G * (playing ? 1.0f : 0.0f) * intro_gain - pad_g) * 0.00015f;
+    pad_g += (pv * pv * PAD_G * (playing ? 1.0f : 0.0f) * intro_gain - pad_g) * 0.0003f;
     *outl = *outr = 0.0f;
     if (pad_g < 1e-6f) return;
-    if (!(pad_n++ & 31u)) {                                   /* the slow things, every 32 frames */
+    if (!(pad_n++ & 15u)) {                                   /* the slow things, every 32 samples */
         static const float RATE[4] = {0.031f, 0.047f, 0.062f, 0.079f};
         for (int n = 0; n < 4; n++) {
             pad_lfo[n] = FRAC(pad_lfo[n] + 32.0f * RATE[n] / SR);
             pad_lg[n] = 1.0f + knob(L_PAD, 1) * 0.3f * fm_sin_turns(pad_lfo[n]);
         }
-        float x = 6.2832f * (450.0f + knob(L_PAD, 0) * 1000.0f) * 2.3f / SR;
+        float x = 6.2832f * (450.0f + knob(L_PAD, 0) * 1000.0f) * 2.3f * 2.0f / SR;
         pad_c = x / (1.0f + x);                               /* four poles in a row: the corner is lower than each */
     }
     uint8_t want[4];
     int same = 1;
     for (int n = 0; n < 4; n++) { want[n] = (uint8_t)((last_n + CHORD[last_t][n]) % 12); same &= want[n] == pad_pc[n]; }
     if (!same) {
-        pad_a -= 1.0f / (0.5f * SR);
+        pad_a -= 2.0f / (0.5f * SR);
         if (pad_a <= 0.0f) {
             pad_a = 0.0f;
-            for (int n = 0; n < 4; n++) { pad_pc[n] = want[n]; pad_inc[n] = midi_hz(48 + want[n]) * tune_c[0] / SR; }
+            for (int n = 0; n < 4; n++) { pad_pc[n] = want[n]; pad_inc[n] = midi_hz(48 + want[n]) * tune_c[0] * 2.0f / SR; }
         }
-    } else if (pad_a < 1.0f) pad_a = fm_minf(1.0f, pad_a + 1.0f / (1.0f * SR));
+    } else if (pad_a < 1.0f) pad_a = fm_minf(1.0f, pad_a + 2.0f / (1.0f * SR));
     float l = 0.0f, r = 0.0f;
     for (int n = 0; n < 4; n++) {
         pad_ph[2 * n] = FRAC(pad_ph[2 * n] + pad_inc[n] * 0.99942f);
@@ -453,13 +462,19 @@ static void pad_process(float *outl, float *outr)
         float a = fm_sin_turns(pad_ph[2 * n]), b = fm_sin_turns(pad_ph[2 * n + 1]);
         l += pad_lg[n] * (a + 0.4f * b); r += pad_lg[n] * (b + 0.4f * a);
     }
-    pad_hp[0] += 0.03f * (l - pad_hp[0]); pad_hp[1] += 0.03f * (r - pad_hp[1]);
+    pad_hp[0] += 0.0591f * (l - pad_hp[0]); pad_hp[1] += 0.0591f * (r - pad_hp[1]);
     l -= pad_hp[0]; r -= pad_hp[1];
     for (int k = 0; k < 4; k++) {
         pad_lp[0][k] += pad_c * (l - pad_lp[0][k]); l = pad_lp[0][k];
         pad_lp[1][k] += pad_c * (r - pad_lp[1][k]); r = pad_lp[1][k];
     }
     *outl = l * pad_g * pad_a; *outr = r * pad_g * pad_a;
+}
+static void pad_process(float *outl, float *outr)
+{
+    static float pl, pr, cl, cr; static uint8_t odd;
+    if (odd ^= 1u) { pl = cl; pr = cr; pad_core(&cl, &cr); *outl = 0.5f * (pl + cl); *outr = 0.5f * (pr + cr); }
+    else { *outl = cl; *outr = cr; }
 }
 
 static uint16_t dbg_off;                                 /* diagnostic: blocks switched off from the SYSTEM pages (bit set = off) */
