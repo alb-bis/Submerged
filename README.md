@@ -2,7 +2,7 @@
 
 <p align="center"><img src="docs/img/cover.png" width="320" alt="Submerged, a dark dub machine"></p>
 
-Version **1.0.6** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
+Version **1.0.7** (`APP_VERSION` in `app/app.h`). Firmware for the M-VAVE FM-1: a dark, dreamlike dub machine.
 
 Status: 1.0. It runs in the fm1-base simulator and has been tried on a real FM-1, where GLO shows the CPU load and dropouts.
 
@@ -22,7 +22,7 @@ CHORDS, BASS, KICK, HATS, HISS, and PAD. All synthesised. PAD has no row in HOME
 | Chord keys | A chord you play (HOME, CHORDS page) moves the sequenced chords and bass to it, until another; C brings them back |
 | PRESETS on HOME | 20 scenes from 112 to 131 BPM: chords, bass, kick and hats, coming in at the next bar line; the tempo then glides to the scene's, 1 BPM a bar. One BPM apart, no wrap at the ends: slow and sparse, then off-beat, clean drums over a drowned mix, stray hits. SEQ edits the one you are in, SAVE keeps the changed ones (8 at most) |
 | SEL | Tap, from any page (on the REC page it is the undo): the layer pages (PRESETS then walks the layers) |
-| HOME | The five layers. K1-K4: SHAPE of CHORDS, BASS, KICK, HATS (sine, triangle, saw, square; on the hats, DIRT: clean to drowned and driven, except in the clean-drum scenes). The hat is a sample: freesound 509972 by blakengouda, CC0. SELECT picks DARK, NIGHT (the room next door: the whole mix through a wall, starts at 50, from nothing at 0 to dull and thin at 100), WEAR, BPM, DRIFT or HISS (its level; 0 at power-on and at each new scene), ALGORITHM changes it: the box fills with the value. Nothing picked: ALGORITHM picks the chord the keys play (m7, M7, m9, M9, 7, 9, sus2, sus4, add9, m11, 6, m, maj) |
+| HOME | The five layers. K1-K4: SHAPE of CHORDS, BASS, KICK, HATS; 0 mutes the layer, 1-8 swell it in as a plain sine, and from 9 the wave itself changes (sine, triangle, saw, square; on the hats, DIRT: clean to drowned and driven, except in the clean-drum scenes). The hat is a sample: freesound 509972 by blakengouda, CC0. SELECT picks DARK, NIGHT (the room next door: the whole mix through a wall, starts at 50, from nothing at 0 to dull and thin at 100), WEAR, BPM, DRIFT or HISS (its level; 0 at power-on and at each new scene), ALGORITHM changes it: the box fills with the value. Nothing picked: ALGORITHM picks the chord the keys play (m7, M7, m9, M9, 7, 9, sus2, sus4, add9, m11, 6, m, maj) |
 | HOME, black keys | Eleven small sounds: drop, sonar, bubbles, swell, chime, creak, buoy, clicks, thud, whale, radio |
 | PRESETS elsewhere | Move between layer pages |
 

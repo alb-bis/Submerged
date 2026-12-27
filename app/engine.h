@@ -80,7 +80,10 @@ static float morph(float p, float m)
     if (x <= 2.0f) return tri + (saw - tri) * (x - 1.0f);
     return saw + ((p < 0.5f ? 0.7f : -0.7f) - saw) * (x - 2.0f);
 }
-static float shape(int l) { return (float)song.shape[l] * 0.01f * (1.0f - 0.85f * tide); }   /* to the sine, sinking */
+/* SHAPE as shown, 0..100: 0 is MUTE, 1..8 swell the layer in as a plain sine, and from 9 the wave itself goes on, 0 to 91 */
+static float shape_raw(int l) { return song.shape[l] > 9 ? (float)(song.shape[l] - 9) * 0.01f : 0.0f; }
+static float shape_gain(int l) { return song.shape[l] >= 9 ? 1.0f : (float)song.shape[l] * (1.0f / 9.0f); }
+static float shape(int l) { return shape_raw(l) * (1.0f - 0.85f * tide); }   /* to the sine, sinking */
 static float midi_hz(int n) { return 440.0f * fm_exp2f((float)(n - 69) / 12.0f); }
 static float knob(int l, int k) { return (float)(l == L_PAD ? song.pad[k] : song.p[l][k]) * 0.01f; }
 static uint32_t loop_at(uint32_t s) { return (s + 256u - song.loop_org) % (16u * song.loop_bars); }
@@ -574,8 +577,10 @@ static void engine_frame(float *outl, float *outr)
         }
     }
     if (!(song.flags & SC_WATER)) {              /* the other scenes: part dry on top, part through DARK and the rest */
-        float w = (float)song.shape[L_HATS] * 0.01f, lv = 0.48f + 0.8f * w * w;   /* DIRT: as loud all the way */
-        float d = (1.0f - w) * lv * knob(L_HATS, 3) * (1.0f - 0.65f * tide) * 0.4f * intro_gain;
+        float w = shape_raw(L_HATS), lv = 0.48f + 0.8f * w * w;   /* DIRT: as loud all the way */
+        float up = fm_clampf((w - 0.66f) * 4.0f, 0.0f, 1.0f);     /* from 75 on it grows: the dirty hats were sinking into the mix */
+        lv *= 1.0f + 1.0f * up * up;                              /* up to +6 dB at 100 */
+        float d = (1.0f - w) * lv * shape_gain(L_HATS) * knob(L_HATS, 3) * (1.0f - 0.65f * tide) * 0.4f * intro_gain;
         float x2 = hs_out[0] + hs_out[1], grit = fm_maxf(w - 0.8f, 0.0f) * 5.0f;   /* the last fifth: driven */
         s += (x2 + grit * (fm_tanhf(x2 * 2.0f) - x2)) * w * 0.3f * lv;
         hs_out[0] *= d; hs_out[1] *= d;
@@ -602,7 +607,7 @@ static void engine_frame(float *outl, float *outr)
     float snd_run = 0.0f, snd_orb = 0.0f, snd_sw = 0.0f, snd_bass = 0.0f;
     fx_pos2 = pos;
     for (int i = 0; i < NT; i++) {
-        float a = x[i], b = x[i], level = knob(i, 3) * (i == T_KICK ? 1.1f : 1.0f);
+        float a = x[i], b = x[i], level = knob(i, 3) * (i == T_KICK ? 1.1f : 1.0f) * shape_gain(i);
         if (i == T_KICK) level *= 1.0f - 0.7f * tide;     /* the drums go far */
         if (i == T_KICK) level *= room;
         if (i == T_HATS) level *= 1.0f - 0.65f * tide;

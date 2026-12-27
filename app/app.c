@@ -10,7 +10,8 @@
 #define RUST RGB(168, 85, 63)
 #define GROUND RGB(10, 13, 15)
 #define DIM2 RGB(70, 78, 82)
-#define SONG_MAGIC 0x53425241u           /* "SBR5" */
+#define SONG_MAGIC 0x53425242u           /* "SBR6" */
+#define SONG_MAGIC_OLD 0x53425241u       /* "SBR5": its SHAPE values move up by 9 on load (1..8 are the swell now) */
 #define FX_TAP 250u
 #define FX_CLEAR NFX
 #define FX_ALL NT
@@ -215,7 +216,7 @@ static void song_defaults(void)
     memset(&song, 0, sizeof song);
     song.magic = SONG_MAGIC;
     memcpy(song.p, P, sizeof P);
-    static const uint8_t SH[4] = {66, 1, 1, 80};      /* (0 is MUTE) */
+    static const uint8_t SH[4] = {75, 10, 10, 89};     /* (0 is MUTE, 1..8 swell a layer in) */
     memcpy(song.shape, SH, sizeof SH);
     scenes_default();
     scene_req = -1;
@@ -238,7 +239,7 @@ static int song_ok(void)
         for (int i = 0; i < SC_STEPS; i++) if (c->stype[i] >= NTYPE) return 0;
     }
     if (song.ttime > 4 || (song.loop_bars != 2 && song.loop_bars != 4 && song.loop_bars != 8 && song.loop_bars != 16)) return 0;
-    if (song.magic != SONG_MAGIC || song.bpm < 70 || song.bpm > 140) return 0;
+    if ((song.magic != SONG_MAGIC && song.magic != SONG_MAGIC_OLD) || song.bpm < 70 || song.bpm > 140) return 0;
     for (int l = 0; l < 4; l++)
         if (song.bars[l] != 1 && song.bars[l] != 2 && song.bars[l] != 4 && song.bars[l] != 8) return 0;
     return 1;
@@ -254,10 +255,12 @@ void app_init(void)
     else if (got == old) { pad_defaults(); song.night = 50; }
     else if (got == old2) song.night = 50;
     song.p[L_HISS][3] = 0;              /* HISS: off at power-on, whatever was saved */
-    for (int l = 0; l < 4; l++) {       /* a shape of 0 is MUTE now: what was 0 before is the first step */
+    for (int l = 0; l < 4; l++) {       /* a shape of 0 is MUTE; 1..8 are the swell, so older songs move up by 9 */
         if (song.shape[l] == 0) song.shape[l] = 1;
+        if (song.magic == SONG_MAGIC_OLD) song.shape[l] = (uint8_t)(song.shape[l] + 9 > 100 ? 100 : song.shape[l] + 9);
         if (song.mute >> l & 1u) song.shape[l] = 0;
     }
+    song.magic = SONG_MAGIC;
     bpm_to = song.bpm;
     bank_build();
     }
@@ -758,7 +761,9 @@ static float line_at(int l, int k, float u, int x, float t)
 /* a layer's line: its height is the layer's level; DARK dims it, the ghost leaves a shadow behind */
 static void wave(int l, int y0, int amp, uint16_t c, float t)
 {
-    float v = fm_clampf(vu[l], 0.0f, 1.0f), a = (float)amp * (0.7f + 0.3f * v) * (1.0f - 0.45f * tide);
+    static float live[8];     /* a layer low in SHAPE (0: muted) is drawn as small as it sounds */
+    live[l & 7] += ((l < 4 ? shape_gain(l) : 1.0f) - live[l & 7]) * 0.2f;
+    float v = fm_clampf(vu[l], 0.0f, 1.0f), a = (float)amp * (0.7f + 0.3f * v) * (1.0f - 0.45f * tide) * live[l & 7];
     float dark = (float)song.dark * 0.01f, depth = 0.55f;
     int lines = l == L_CHORDS ? 1 + (int)(knob(L_CHORDS, 2) * 2.99f) : 1;
     for (int k = lines - (depth > 0.15f ? 0 : 1); k >= 0; k--) {
@@ -1214,8 +1219,7 @@ static void draw_page(void)
             txt(150, 22, &FONT_XS, GNAME[ui.sel - 1], INK);
             number(204, 22, &FONT_XS, g[ui.sel - 1], INK);
         } else {
-            txt(150, 22, &FONT_XS, "CHORD", SOFT);
-            txt(204, 22, &FONT_XS, TN[ui.type], INK);
+            txt(150, 22, &FONT_XS, TN[ui.type], INK);       /* the chord, where the word CHORD was: MUTE has the right side to itself */
         }
         bars4(LNAME, song.shape);
         if (plat_ms() < ui.zoom_until) {     /* a SHAPE just turned: its wave, large */
@@ -1226,6 +1230,7 @@ static void draw_page(void)
             number(208, 27, &FONT_XS, song.shape[l], INK);
             for (int x = 8, py = 0; x <= 232; x += 2) {   /* two plain cycles of the shape itself */
                 float u = (float)(x - 8) / 224.0f, y = l == L_HATS ? line_at(l, 0, u, x, t) : morph(FRAC(u * 2.0f), shape(l));
+                y *= shape_gain(l);     /* 0 is flat (muted), 1..8 grow, as loud as it sounds */
                 int ny = 114 - (int)(y * 56.0f);
                 if (x > 8) { cv_line(x - 2, py + band_o, x, ny + band_o, fc(LCOL[l])); cv_line(x - 2, py + 1 + band_o, x, ny + 1 + band_o, fc(LCOL[l])); }
                 py = ny;
